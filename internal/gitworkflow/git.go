@@ -2,6 +2,8 @@ package gitworkflow
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -124,15 +126,28 @@ func RenderBranchName(template string, issue jira.Issue) string {
 	for token, value := range replacements {
 		rendered = strings.ReplaceAll(rendered, token, value)
 	}
-	return cleanBranchName(rendered)
+	cleaned := cleanBranchName(rendered)
+	if len(cleaned) > 100 {
+		hash := sha256.Sum256([]byte(rendered))
+		suffix := hex.EncodeToString(hash[:])[:6]
+		cleaned = strings.Trim(cleaned[:93], "-") + "-" + suffix
+	}
+	return cleaned
 }
 
 func SummarySlug(summary string) string {
-	summary = strings.ToLower(strings.TrimSpace(summary))
+	original := strings.TrimSpace(summary)
+	summary = strings.ToLower(original)
 	summary = nonBranchWord.ReplaceAllString(summary, "-")
 	summary = strings.Trim(summary, "-")
 	if summary == "" {
 		return "work"
+	}
+	if len(summary) > 48 {
+		hash := sha256.Sum256([]byte(original))
+		suffix := hex.EncodeToString(hash[:])[:6]
+		truncated := strings.Trim(summary[:42], "-")
+		summary = truncated + "-" + suffix
 	}
 	return summary
 }
@@ -171,7 +186,7 @@ func (CLIClient) CommitAll(ctx context.Context, repoPath, message string) (Commi
 	if _, err := gitOutput(ctx, repoPath, "add", "-A"); err != nil {
 		return Commit{}, fmt.Errorf("stage changes: %w", err)
 	}
-	if _, err := gitOutput(ctx, repoPath, "commit", "-m", message); err != nil {
+	if _, err := gitOutput(ctx, repoPath, "-c", "commit.gpgsign=false", "commit", "--no-gpg-sign", "-m", message); err != nil {
 		return Commit{}, fmt.Errorf("commit changes: %w", err)
 	}
 	return readCommit(ctx, repoPath, "HEAD")
@@ -181,6 +196,9 @@ func (CLIClient) PushCurrentBranch(ctx context.Context, repoPath string) error {
 	repoPath = strings.TrimSpace(repoPath)
 	if repoPath == "" {
 		return errors.New("repo path is required")
+	}
+	if _, err := gitOutput(ctx, repoPath, "remote", "get-url", "origin"); err != nil {
+		return fmt.Errorf("push branch: remote origin not found: %w", err)
 	}
 	if _, err := gitOutput(ctx, repoPath, "push", "-u", "origin", "HEAD"); err != nil {
 		return fmt.Errorf("push branch: %w", err)

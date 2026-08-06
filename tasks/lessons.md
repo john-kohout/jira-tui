@@ -150,6 +150,9 @@
 - Future AI/code workflows need ticket-to-local-workspace mapping. A ticket should be able to map to
   one or more local repository folders so Claude can receive the right repo context without guessing
   from the process working directory.
+- When planning provider migration, do not stop at a prose plan if the user clarifies they want code.
+  Implement the smallest provider-switching slice and keep broad Claude-to-AI naming cleanup
+  separate from the runtime change.
 - Do not treat ticket-to-local-workspace mapping as the next AI feature by default. The next AI
   product slice should focus on ticket assistance first: generating better ticket content and
   evaluating/sanitizing existing Jira tickets, with workspace mapping feeding later code-workflow

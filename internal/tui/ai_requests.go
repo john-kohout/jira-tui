@@ -27,15 +27,19 @@ func (m Model) submitAIRequest(ctx context.Context, request aiTaskRequest) tea.C
 	if runner == nil {
 		runner = claude.LocalRunner{}
 	}
-	provider := events.AIProviderClaude
 	preferredProvider := request.PreferredProvider
 	if preferredProvider == "" {
 		preferredProvider = events.AIProviderAuto
 	}
 	config := claude.Config{
-		Enabled: m.claudeConfig.Enabled,
-		Command: m.claudeConfig.Command,
-		Timeout: m.claudeConfig.Timeout,
+		Enabled:  m.claudeConfig.Enabled,
+		Provider: m.claudeConfig.Provider,
+		Command:  m.claudeConfig.Command,
+		Timeout:  m.claudeConfig.Timeout,
+	}
+	provider := events.AIProviderClaude
+	if strings.EqualFold(config.Provider, string(events.AIProviderCodex)) {
+		provider = events.AIProviderCodex
 	}
 	return func() tea.Msg {
 		defer closeClaudeEvents(request.Progress)

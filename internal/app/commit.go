@@ -278,9 +278,10 @@ func commitNoteDrafterFromConfig(cfg config.Config) commitNoteDrafter {
 
 func checkedClaudeConfig(cfg config.Config) (claude.Config, bool) {
 	claudeConfig := claude.Config{
-		Enabled: cfg.Claude.Enabled,
-		Command: cfg.Claude.Command,
-		Timeout: cfg.Claude.Timeout,
+		Enabled:  cfg.Claude.Enabled,
+		Provider: cfg.Claude.Provider,
+		Command:  cfg.Claude.Command,
+		Timeout:  cfg.Claude.Timeout,
 	}
 	status := claude.LocalRunner{}.Check(context.Background(), claudeConfig)
 	if !status.Enabled || !status.Available {

@@ -4,6 +4,9 @@ All notable changes to this project should be recorded here.
 
 ## Unreleased
 
+- Added a local AI provider selector so enabled draft/review workflows can run through either the
+  existing Claude CLI path or `codex exec` in read-only mode.
+
 ## 1.0.15 - 2026-07-09
 
 - Fixed CLI and TUI toil creation so newly created toil tickets are assigned to the current Jira

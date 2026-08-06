@@ -13,9 +13,10 @@ import (
 )
 
 type Config struct {
-	Enabled bool
-	Command string
-	Timeout time.Duration
+	Enabled  bool
+	Provider string
+	Command  string
+	Timeout  time.Duration
 }
 
 type Request struct {
@@ -36,6 +37,7 @@ type Event struct {
 type Status struct {
 	Enabled   bool
 	Available bool
+	Provider  string
 	Command   string
 	Version   string
 	Message   string
@@ -51,20 +53,22 @@ type LocalRunner struct {
 }
 
 func (r LocalRunner) Check(ctx context.Context, cfg Config) Status {
+	provider := normalizeProvider(cfg.Provider)
 	status := Status{
 		Enabled:   cfg.Enabled,
+		Provider:  provider,
 		CheckedAt: r.now(),
 	}
 	if !cfg.Enabled {
-		status.Message = "Claude disabled"
+		status.Message = providerName(provider) + " disabled"
 		return status
 	}
 
 	command := strings.TrimSpace(cfg.Command)
 	if command == "" {
-		found, err := r.lookPath("claude")
+		found, err := r.lookPath(providerCommand(provider))
 		if err != nil {
-			status.Message = "Claude command not found"
+			status.Message = providerName(provider) + " command not found"
 			status.Err = err
 			return status
 		}
@@ -81,13 +85,13 @@ func (r LocalRunner) Check(ctx context.Context, cfg Config) Status {
 
 	version, err := r.runVersion(checkCtx, command)
 	if err != nil {
-		status.Message = "Claude version check failed"
+		status.Message = providerName(provider) + " version check failed"
 		status.Err = err
 		return status
 	}
 	status.Available = true
 	status.Version = strings.TrimSpace(version)
-	status.Message = "Claude ready"
+	status.Message = providerName(provider) + " ready"
 	return status
 }
 
@@ -99,14 +103,15 @@ func (r LocalRunner) lookPath(file string) (string, error) {
 }
 
 func (r LocalRunner) Run(ctx context.Context, request Request) (Result, error) {
+	provider := normalizeProvider(request.Config.Provider)
 	if !request.Config.Enabled {
-		return Result{}, errors.New("Claude disabled")
+		return Result{}, errors.New(providerName(provider) + " disabled")
 	}
 	prompt := strings.TrimSpace(request.Prompt)
 	if prompt == "" {
-		return Result{}, errors.New("Claude prompt is required")
+		return Result{}, errors.New(providerName(provider) + " prompt is required")
 	}
-	command, err := r.resolveCommand(request.Config.Command)
+	command, err := r.resolveCommand(provider, request.Config.Command)
 	if err != nil {
 		return Result{}, err
 	}
@@ -117,10 +122,10 @@ func (r LocalRunner) Run(ctx context.Context, request Request) (Result, error) {
 	}
 	defer cancel()
 	var output string
-	if request.Progress != nil && r.RunPrompt == nil {
+	if provider == "claude" && request.Progress != nil && r.RunPrompt == nil {
 		output, err = r.runPromptStreaming(runCtx, command, prompt, request.Progress)
 	} else {
-		output, err = r.runPrompt(runCtx, command, []string{"-p", prompt})
+		output, err = r.runPrompt(runCtx, command, providerPromptArgs(provider, prompt))
 	}
 	if runCtx.Err() != nil {
 		return Result{}, runCtx.Err()
@@ -130,7 +135,7 @@ func (r LocalRunner) Run(ctx context.Context, request Request) (Result, error) {
 	}
 	text := strings.TrimSpace(output)
 	if text == "" {
-		return Result{}, errors.New("Claude returned empty output")
+		return Result{}, errors.New(providerName(provider) + " returned empty output")
 	}
 	return Result{Text: text}, nil
 }
@@ -314,16 +319,46 @@ func truncateLine(value string, maxLen int) string {
 	return value[:maxLen-1] + "..."
 }
 
-func (r LocalRunner) resolveCommand(command string) (string, error) {
+func (r LocalRunner) resolveCommand(provider string, command string) (string, error) {
 	command = strings.TrimSpace(command)
 	if command != "" {
 		return command, nil
 	}
-	found, err := r.lookPath("claude")
+	found, err := r.lookPath(providerCommand(provider))
 	if err != nil {
 		return "", err
 	}
 	return found, nil
+}
+
+func normalizeProvider(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "codex":
+		return "codex"
+	default:
+		return "claude"
+	}
+}
+
+func providerCommand(provider string) string {
+	if normalizeProvider(provider) == "codex" {
+		return "codex"
+	}
+	return "claude"
+}
+
+func providerName(provider string) string {
+	if normalizeProvider(provider) == "codex" {
+		return "Codex"
+	}
+	return "Claude"
+}
+
+func providerPromptArgs(provider string, prompt string) []string {
+	if normalizeProvider(provider) == "codex" {
+		return []string{"exec", "--sandbox", "read-only", prompt}
+	}
+	return []string{"-p", prompt}
 }
 
 func (r LocalRunner) runPrompt(ctx context.Context, command string, args []string) (string, error) {

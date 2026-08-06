@@ -241,6 +241,7 @@ branch_template = "{key}-{summary_slug}"
 
 [claude]
 enabled = false
+provider = "claude"
 command = ""
 timeout = "2m0s"
 
@@ -265,10 +266,12 @@ allow_code_edits = false
 
 If required config is missing or invalid at startup, the app launches the config editor before
 starting the issue list. Runtime settings are updated through `jira config`, not command-line flags
-or environment variables. Claude is configured in the same config editor. It defaults disabled; an
-empty Claude command means auto-detect the local `claude` CLI with `exec.LookPath`, while a manual
-path such as `/opt/homebrew/bin/claude` is honored as an override. This Claude Code path uses the
-user's local CLI/session and does not require an Anthropic API key. Scalar config fields use Bubbles
+or environment variables. AI assistance is configured in the same config editor and still uses the
+existing `[claude]` config block for compatibility. It defaults disabled; `provider` selects
+`claude` or `codex`, and an empty command auto-detects the selected local CLI with `exec.LookPath`.
+Manual paths such as `/opt/homebrew/bin/claude` or `/opt/homebrew/bin/codex` are honored as
+overrides. The Claude path uses the user's local CLI/session and does not require an Anthropic API
+key; the Codex path uses the user's local Codex CLI/session. Scalar config fields use Bubbles
 `textinput` for cursor-aware editing, while boolean config fields render as true/false picker
 controls instead of requiring users to type raw boolean strings.
 Notifications are configured in the same editor. In-app notifications default enabled, auto-open the

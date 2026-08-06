@@ -86,9 +86,10 @@ func loadConfigOrConfigure(profile string) (config.Config, error) {
 
 func runAppWithConfig(cfg config.Config, cfgPath string) error {
 	claudeStatus := claude.LocalRunner{}.Check(context.Background(), claude.Config{
-		Enabled: cfg.Claude.Enabled,
-		Command: cfg.Claude.Command,
-		Timeout: cfg.Claude.Timeout,
+		Enabled:  cfg.Claude.Enabled,
+		Provider: cfg.Claude.Provider,
+		Command:  cfg.Claude.Command,
+		Timeout:  cfg.Claude.Timeout,
 	})
 	claudeCommand := claudeStatus.Command
 	if claudeCommand == "" {
@@ -123,6 +124,7 @@ func runAppWithConfig(cfg config.Config, cfgPath string) error {
 		jiratui.WithSavedViewsWriter(savedViewsWriter(cfgPath, &cfg)),
 		jiratui.WithClaudeConfig(jiratui.ClaudeConfig{
 			Enabled:             cfg.Claude.Enabled,
+			Provider:            cfg.Claude.Provider,
 			TicketPlan:          cfg.Claude.Features.TicketPlan,
 			TicketAssist:        cfg.Claude.Features.TicketAssist,
 			DraftComment:        cfg.Claude.Features.DraftComment,
@@ -136,6 +138,7 @@ func runAppWithConfig(cfg config.Config, cfgPath string) error {
 		jiratui.WithClaudeStatus(jiratui.ClaudeStatus{
 			Enabled:   claudeStatus.Enabled,
 			Available: claudeStatus.Available,
+			Provider:  claudeStatus.Provider,
 			Command:   claudeStatus.Command,
 			Version:   claudeStatus.Version,
 			Message:   claudeStatus.Message,

@@ -108,6 +108,7 @@ type Git struct {
 
 type Claude struct {
 	Enabled  bool
+	Provider string
 	Command  string
 	Timeout  time.Duration
 	Features ClaudeFeatures
@@ -185,7 +186,8 @@ func Defaults() Config {
 			BranchTemplate: defaultBranchTemplate,
 		},
 		Claude: Claude{
-			Timeout: defaultClaudeTimeout,
+			Provider: "claude",
+			Timeout:  defaultClaudeTimeout,
 			Gates: ClaudeGates{
 				RequireConfirmation: true,
 			},
@@ -421,9 +423,10 @@ func SaveWithSecretStore(path string, cfg Config, store secretstore.Store) error
 			BranchTemplate: cfg.Git.BranchTemplate,
 		},
 		Claude: claudeConfig{
-			Enabled: cfg.Claude.Enabled,
-			Command: cfg.Claude.Command,
-			Timeout: cfg.Claude.Timeout.String(),
+			Enabled:  cfg.Claude.Enabled,
+			Provider: strings.TrimSpace(cfg.Claude.Provider),
+			Command:  cfg.Claude.Command,
+			Timeout:  cfg.Claude.Timeout.String(),
 			Features: claudeFeaturesConfig{
 				TicketPlan:          cfg.Claude.Features.TicketPlan,
 				TicketAssist:        cfg.Claude.Features.TicketAssist,
@@ -559,6 +562,9 @@ func Validate(cfg Config) error {
 	if cfg.Claude.Timeout < 0 {
 		problems = append(problems, "Claude timeout cannot be negative")
 	}
+	if !validAIProvider(cfg.Claude.Provider) {
+		problems = append(problems, "Claude provider must be one of claude or codex")
+	}
 	if len(cfg.Views) == 0 {
 		problems = append(problems, "at least one issue view is required")
 	}
@@ -664,6 +670,7 @@ type gitConfig struct {
 
 type claudeConfig struct {
 	Enabled  bool                 `toml:"enabled"`
+	Provider string               `toml:"provider"`
 	Command  string               `toml:"command"`
 	Timeout  string               `toml:"timeout"`
 	Features claudeFeaturesConfig `toml:"features"`
@@ -796,6 +803,9 @@ func applyFile(cfg *Config, fileCfg fileConfig, requestedProfile string, store s
 		cfg.Git.BranchTemplate = strings.TrimSpace(fileCfg.Git.BranchTemplate)
 	}
 	cfg.Claude.Enabled = fileCfg.Claude.Enabled
+	if strings.TrimSpace(fileCfg.Claude.Provider) != "" {
+		cfg.Claude.Provider = strings.ToLower(strings.TrimSpace(fileCfg.Claude.Provider))
+	}
 	if strings.TrimSpace(fileCfg.Claude.Command) != "" {
 		cfg.Claude.Command = strings.TrimSpace(fileCfg.Claude.Command)
 	}
@@ -830,6 +840,15 @@ func applyFile(cfg *Config, fileCfg fileConfig, requestedProfile string, store s
 
 func boolPtr(value bool) *bool {
 	return &value
+}
+
+func validAIProvider(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "claude", "codex":
+		return true
+	default:
+		return false
+	}
 }
 
 func normalizeProfileName(value string) string {

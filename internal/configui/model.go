@@ -128,6 +128,7 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionRuntime, label: "Queue Size", value: strconv.Itoa(cfg.QueueSize)},
 			{section: sectionGit, label: "Branch Template", value: cfg.Git.BranchTemplate, help: "Used by jira start before branch creation. Supported tokens: {key}, {summary_slug}, {summary}."},
 			{section: sectionClaude, label: "Enabled", value: strconv.FormatBool(cfg.Claude.Enabled), boolean: true},
+			{section: sectionClaude, label: "Provider", value: cfg.Claude.Provider, options: []string{"claude", "codex"}, help: "Selects the local AI CLI used by enabled draft/review workflows."},
 			{section: sectionClaude, label: "Command", value: cfg.Claude.Command},
 			{section: sectionClaude, label: "Timeout", value: cfg.Claude.Timeout.String()},
 			{section: sectionClaude, label: "Ticket Plan", value: strconv.FormatBool(cfg.Claude.Features.TicketPlan), boolean: true},
@@ -776,6 +777,8 @@ func (m Model) configFromFields() (config.Config, error) {
 				return config.Config{}, err
 			}
 			cfg.Claude.Enabled = parsed
+		case "Provider":
+			cfg.Claude.Provider = strings.ToLower(value)
 		case "Command":
 			cfg.Claude.Command = value
 		case "Timeout":

@@ -52,6 +52,7 @@ branch_template = "feature/{key}-{summary_slug}"
 
 [claude]
 enabled = true
+provider = "codex"
 command = "/opt/homebrew/bin/claude"
 timeout = "45s"
 
@@ -129,6 +130,9 @@ allow_code_edits = false
 	}
 	if !cfg.Claude.Enabled {
 		t.Fatal("expected Claude to be enabled")
+	}
+	if cfg.Claude.Provider != "codex" {
+		t.Fatalf("Claude.Provider = %q", cfg.Claude.Provider)
 	}
 	if cfg.Claude.Command != "/opt/homebrew/bin/claude" {
 		t.Fatalf("Claude.Command = %q", cfg.Claude.Command)

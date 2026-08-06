@@ -34,6 +34,29 @@ func TestCheckAutoDetectsClaudeCommand(t *testing.T) {
 	}
 }
 
+func TestCheckAutoDetectsCodexCommand(t *testing.T) {
+	runner := LocalRunner{
+		LookPath: func(file string) (string, error) {
+			if file != "codex" {
+				t.Fatalf("LookPath file = %q", file)
+			}
+			return "/opt/homebrew/bin/codex", nil
+		},
+		RunVersion: func(ctx context.Context, command string) (string, error) {
+			if command != "/opt/homebrew/bin/codex" {
+				t.Fatalf("version command = %q", command)
+			}
+			return "codex 0.1.0\n", nil
+		},
+	}
+
+	status := runner.Check(context.Background(), Config{Enabled: true, Provider: "codex", Timeout: time.Second})
+
+	if !status.Available || status.Command != "/opt/homebrew/bin/codex" || status.Version != "codex 0.1.0" || status.Provider != "codex" {
+		t.Fatalf("status = %#v", status)
+	}
+}
+
 func TestCheckUsesExplicitClaudeCommand(t *testing.T) {
 	runner := LocalRunner{
 		LookPath: func(file string) (string, error) {
@@ -105,6 +128,37 @@ func TestRunExecutesPromptWithClaudePrintMode(t *testing.T) {
 
 	result, err := runner.Run(context.Background(), Request{
 		Config: Config{Enabled: true, Command: "/usr/local/bin/claude", Timeout: time.Second},
+		Prompt: "Plan ticket ABC-1",
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if result.Text != "Implementation plan" {
+		t.Fatalf("Text = %q", result.Text)
+	}
+}
+
+func TestRunExecutesPromptWithCodexExecReadOnly(t *testing.T) {
+	runner := LocalRunner{
+		RunPrompt: func(ctx context.Context, command string, args []string) (string, error) {
+			if command != "/usr/local/bin/codex" {
+				t.Fatalf("command = %q", command)
+			}
+			wantArgs := []string{"exec", "--sandbox", "read-only", "Plan ticket ABC-1"}
+			if len(args) != len(wantArgs) {
+				t.Fatalf("args = %#v", args)
+			}
+			for index := range args {
+				if args[index] != wantArgs[index] {
+					t.Fatalf("args = %#v", args)
+				}
+			}
+			return "\nImplementation plan\n", nil
+		},
+	}
+
+	result, err := runner.Run(context.Background(), Request{
+		Config: Config{Enabled: true, Provider: "codex", Command: "/usr/local/bin/codex", Timeout: time.Second},
 		Prompt: "Plan ticket ABC-1",
 	})
 	if err != nil {

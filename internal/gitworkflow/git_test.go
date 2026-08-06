@@ -87,7 +87,7 @@ func TestAnalyzeDetectsIssueDirtyFilesAndLocalCommits(t *testing.T) {
 	gitTest(t, repo, "switch", "-c", "abc-123-prepare-release")
 	writeFile(t, filepath.Join(repo, "feature.txt"), "done\n")
 	gitTest(t, repo, "add", "feature.txt")
-	gitTest(t, repo, "commit", "-m", "ABC-123 add release prep")
+	gitTest(t, repo, "commit", "--no-gpg-sign", "-m", "ABC-123 add release prep")
 	writeFile(t, filepath.Join(repo, "notes.txt"), "draft\n")
 
 	analysis, err := NewCLIClient().Analyze(context.Background(), repo)
@@ -149,9 +149,11 @@ func initTempRepo(t *testing.T) string {
 	gitTest(t, repo, "init")
 	gitTest(t, repo, "config", "user.email", "person@example.test")
 	gitTest(t, repo, "config", "user.name", "Person")
+	gitTest(t, repo, "config", "commit.gpgsign", "false")
+	gitTest(t, repo, "config", "tag.gpgsign", "false")
 	writeFile(t, filepath.Join(repo, "README.md"), "fixture\n")
 	gitTest(t, repo, "add", "README.md")
-	gitTest(t, repo, "commit", "-m", "initial")
+	gitTest(t, repo, "commit", "--no-gpg-sign", "-m", "initial")
 	if err := os.Mkdir(filepath.Join(repo, "subdir"), 0o755); err != nil {
 		t.Fatalf("mkdir subdir: %v", err)
 	}

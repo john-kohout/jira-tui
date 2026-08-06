@@ -33,6 +33,12 @@ help:
 fmt:
 	gofmt -w cmd internal
 
+vet:
+	go vet ./...
+
+lint:
+	golangci-lint run ./...
+
 test:
 	go test ./...
 
@@ -53,7 +59,7 @@ run:
 tidy:
 	go mod tidy
 
-check: fmt tidy test build
+check: fmt tidy vet test build
 
 clean:
 	rm -f $(APP_NAME) $(BIN) $(TMP_BUILD)

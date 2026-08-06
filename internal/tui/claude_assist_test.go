@@ -389,6 +389,56 @@ func TestClaudeTicketPlanPublishesProviderNeutralAIEvents(t *testing.T) {
 	}
 }
 
+func TestCodexTicketPlanPublishesCodexProviderEvents(t *testing.T) {
+	stream := events.NewStream()
+	defer stream.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	received, err := stream.Subscribe(ctx)
+	if err != nil {
+		t.Fatalf("Subscribe() error = %v", err)
+	}
+	runner := &fakeClaudeRunner{result: claude.Result{Text: "Implementation plan"}}
+	model := NewModel(
+		&fakeIssueSearcher{},
+		"project = ABC",
+		WithEventStream(stream),
+		WithClaudeConfig(ClaudeConfig{Enabled: true, Provider: "codex", TicketPlan: true, Timeout: time.Second}),
+		WithClaudeStatus(ClaudeStatus{Enabled: true, Provider: "codex", Available: true, Command: "/usr/local/bin/codex"}),
+		WithClaudeRunner(runner),
+	)
+	defer model.workers.Stop()
+	model.loading = false
+	model.mode = modeDetail
+	model.width = 120
+	model.height = 35
+	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Fix production thing", Status: "To Do"}}
+	model.jumpDetailSection("Claude")
+
+	_, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	resultMsg := <-runClaudePlanCommandAsyncForTest(cmd)
+	result, ok := resultMsg.(claudePlanResultMsg)
+	if !ok {
+		t.Fatalf("message = %#v", resultMsg)
+	}
+	if result.err != nil {
+		t.Fatalf("Codex result error = %v", result.err)
+	}
+	if runner.request.Config.Provider != "codex" {
+		t.Fatalf("runner provider = %q", runner.request.Config.Provider)
+	}
+
+	taskEvents := collectEventTypesForTest(t, received, events.TypeAITaskRequested, events.TypeAITaskCompleted)
+	requested := decodeAITaskPayloadForTest(t, taskEvents[events.TypeAITaskRequested])
+	if requested.Provider != events.AIProviderCodex || requested.IssueKey != "ABC-1" {
+		t.Fatalf("requested payload = %#v", requested)
+	}
+	completed := decodeAITaskPayloadForTest(t, taskEvents[events.TypeAITaskCompleted])
+	if completed.Provider != events.AIProviderCodex || completed.ResultBytes != len("Implementation plan") {
+		t.Fatalf("completed payload = %#v", completed)
+	}
+}
+
 func TestClaudeTicketPlanPublishesAIProgressEvents(t *testing.T) {
 	stream := events.NewStream()
 	defer stream.Close()

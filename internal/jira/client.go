@@ -22,6 +22,8 @@ import (
 
 const defaultMaxResults = 25
 const createMetadataMaxResults = 50
+const restRetryAttempts = 3
+const restRetryBaseDelay = 200 * time.Millisecond
 
 type Client struct {
 	baseURL        string
@@ -80,6 +82,53 @@ type agileBoardService interface {
 	Gets(ctx context.Context, opts *model.GetBoardsOptions, startAt, maxResults int) (*model.BoardPageScheme, *model.ResponseScheme, error)
 	Issues(ctx context.Context, boardID int, opts *model.IssueOptionScheme, startAt, maxResults int) (*model.BoardIssuePageScheme, *model.ResponseScheme, error)
 	Sprints(ctx context.Context, boardID, startAt, maxResults int, states []string) (*model.BoardSprintPageScheme, *model.ResponseScheme, error)
+}
+
+func (c *Client) restCallWithRetry(ctx context.Context, method, urlStr, contentType string, body interface{}, v interface{}) (*model.ResponseScheme, error) {
+	if c.rest == nil {
+		return nil, fmt.Errorf("REST service unavailable")
+	}
+	var lastResp *model.ResponseScheme
+	var lastErr error
+	for attempt := 0; attempt < restRetryAttempts; attempt++ {
+		if attempt > 0 {
+			delay := restRetryBaseDelay * time.Duration(1<<uint(attempt-1))
+			if lastResp != nil && lastResp.Response != nil {
+				if ra := lastResp.Header.Get("Retry-After"); ra != "" {
+					if secs, err := strconv.Atoi(strings.TrimSpace(ra)); err == nil && secs > 0 && secs < 60 {
+						delay = time.Duration(secs) * time.Second
+					}
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+		req, err := c.rest.NewRequest(ctx, method, urlStr, contentType, body)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.rest.Call(req, v)
+		lastResp = resp
+		lastErr = err
+		if err == nil {
+			if resp != nil && (resp.Code == 429 || resp.Code >= 500) {
+				continue
+			}
+			return resp, nil
+		}
+		if resp != nil && (resp.Code == 429 || resp.Code >= 500) {
+			continue
+		}
+		msg := err.Error()
+		if strings.Contains(msg, "429") || strings.Contains(msg, "502") || strings.Contains(msg, "503") || strings.Contains(msg, "504") {
+			continue
+		}
+		return resp, err
+	}
+	return lastResp, lastErr
 }
 
 type Issue struct {
@@ -570,11 +619,7 @@ func (c *Client) MoveIssuesToSprint(ctx context.Context, sprintID int, issueKeys
 	}
 	endpoint := fmt.Sprintf("rest/agile/1.0/sprint/%d/issue", sprintID)
 	payload := map[string][]string{"issues": keys}
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPost, endpoint, "", payload)
-	if err != nil {
-		return fmt.Errorf("move jira issues to sprint %d: %w", sprintID, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPost, endpoint, "", payload, nil); err != nil {
 		return fmt.Errorf("move jira issues to sprint %d: %w", sprintID, err)
 	}
 	return nil
@@ -654,12 +699,8 @@ func (c *Client) getIssueDetailREST(ctx context.Context, key string, fields []st
 		return issueDetailResponse{}, fmt.Errorf("get jira issue: empty issue key")
 	}
 	endpoint := "rest/api/3/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(fields, ","))
-	request, err := c.rest.NewRequest(ctx, http.MethodGet, endpoint, "", nil)
-	if err != nil {
-		return issueDetailResponse{}, fmt.Errorf("get jira issue %s: %w", key, err)
-	}
 	var response issueDetailResponse
-	if _, err := c.rest.Call(request, &response); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodGet, endpoint, "", nil, &response); err != nil {
 		return issueDetailResponse{}, fmt.Errorf("get jira issue %s: %w", key, err)
 	}
 	if strings.TrimSpace(response.Key) == "" {
@@ -816,12 +857,9 @@ func (c *Client) SearchFieldOptions(ctx context.Context, autocompleteURL string,
 	if err != nil {
 		return nil, err
 	}
-	request, err := c.rest.NewRequest(ctx, http.MethodGet, endpoint, "", nil)
-	if err != nil {
-		return nil, fmt.Errorf("search jira field options: %w", err)
-	}
 	var response fieldOptionSearchResponse
-	if _, err := c.rest.Call(request, &response); err != nil {
+
+	if _, err := c.restCallWithRetry(ctx, http.MethodGet, endpoint, "", nil, &response); err != nil {
 		return nil, fmt.Errorf("search jira field options: %w", err)
 	}
 	return parseFieldOptionSearchResponse(response), nil
@@ -836,12 +874,9 @@ func (c *Client) GetIssueLinkTypes(ctx context.Context) ([]IssueLinkType, error)
 	if c.rest == nil {
 		return nil, fmt.Errorf("get jira issue link types: REST service unavailable")
 	}
-	request, err := c.rest.NewRequest(ctx, http.MethodGet, "rest/api/3/issueLinkType", "", nil)
-	if err != nil {
-		return nil, fmt.Errorf("get jira issue link types: %w", err)
-	}
 	var response model.IssueLinkTypeSearchScheme
-	if _, err := c.rest.Call(request, &response); err != nil {
+
+	if _, err := c.restCallWithRetry(ctx, http.MethodGet, "rest/api/3/issueLinkType", "", nil, &response); err != nil {
 		return nil, fmt.Errorf("get jira issue link types: %w", err)
 	}
 	return parseIssueLinkTypes(response.IssueLinkTypes), nil
@@ -919,11 +954,7 @@ func (c *Client) CreateIssueLink(ctx context.Context, request CreateIssueLinkReq
 	}
 
 	payload := createIssueLinkPayload(request)
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPost, "rest/api/3/issueLink", "", payload)
-	if err != nil {
-		return fmt.Errorf("create jira issue link %s: %w", request.SourceKey, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPost, "rest/api/3/issueLink", "", payload, nil); err != nil {
 		return fmt.Errorf("create jira issue link %s: %w", request.SourceKey, err)
 	}
 	return nil
@@ -942,11 +973,7 @@ func (c *Client) DeleteIssueLink(ctx context.Context, linkID string) error {
 	if c.rest == nil {
 		return fmt.Errorf("delete jira issue link %s: REST service unavailable", linkID)
 	}
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodDelete, "rest/api/3/issueLink/"+url.PathEscape(linkID), "", nil)
-	if err != nil {
-		return fmt.Errorf("delete jira issue link %s: %w", linkID, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodDelete, "rest/api/3/issueLink/"+url.PathEscape(linkID), "", nil, nil); err != nil {
 		return fmt.Errorf("delete jira issue link %s: %w", linkID, err)
 	}
 	return nil
@@ -969,12 +996,9 @@ func (c *Client) GetWorklogs(ctx context.Context, key string, maxResults int) ([
 		return nil, fmt.Errorf("get jira worklogs %s: REST service unavailable", key)
 	}
 	endpoint := fmt.Sprintf("rest/api/3/issue/%s/worklog?maxResults=%d&startAt=0", url.PathEscape(key), maxResults)
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodGet, endpoint, "", nil)
-	if err != nil {
-		return nil, fmt.Errorf("get jira worklogs %s: %w", key, err)
-	}
 	var page model.IssueWorklogADFPageScheme
-	if _, err := c.rest.Call(restRequest, &page); err != nil {
+
+	if _, err := c.restCallWithRetry(ctx, http.MethodGet, endpoint, "", nil, &page); err != nil {
 		return nil, fmt.Errorf("get jira worklogs %s: %w", key, err)
 	}
 	return parseWorklogs(page.Worklogs), nil
@@ -1008,12 +1032,8 @@ func (c *Client) AddWorklog(ctx context.Context, key string, request AddWorklogR
 	if strings.TrimSpace(request.Comment) != "" {
 		payload.Comment = plainTextADF(request.Comment, nil)
 	}
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPost, "rest/api/3/issue/"+url.PathEscape(key)+"/worklog", "", payload)
-	if err != nil {
-		return Worklog{}, fmt.Errorf("add jira worklog %s: %w", key, err)
-	}
 	var raw model.IssueWorklogADFScheme
-	if _, err := c.rest.Call(restRequest, &raw); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPost, "rest/api/3/issue/"+url.PathEscape(key)+"/worklog", "", payload, &raw); err != nil {
 		return Worklog{}, fmt.Errorf("add jira worklog %s: %w", key, err)
 	}
 	return parseWorklog(&raw), nil
@@ -1052,12 +1072,8 @@ func (c *Client) UpdateWorklog(ctx context.Context, key string, request UpdateWo
 		payload.Comment = plainTextADF(request.Comment, nil)
 	}
 	endpoint := fmt.Sprintf("rest/api/3/issue/%s/worklog/%s", url.PathEscape(key), url.PathEscape(request.ID))
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPut, endpoint, "", payload)
-	if err != nil {
-		return Worklog{}, fmt.Errorf("update jira worklog %s: %w", key, err)
-	}
 	var raw model.IssueWorklogADFScheme
-	if _, err := c.rest.Call(restRequest, &raw); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPut, endpoint, "", payload, &raw); err != nil {
 		return Worklog{}, fmt.Errorf("update jira worklog %s: %w", key, err)
 	}
 	return parseWorklog(&raw), nil
@@ -1081,11 +1097,7 @@ func (c *Client) DeleteWorklog(ctx context.Context, key string, worklogID string
 		return fmt.Errorf("delete jira worklog %s: REST service unavailable", key)
 	}
 	endpoint := fmt.Sprintf("rest/api/3/issue/%s/worklog/%s", url.PathEscape(key), url.PathEscape(worklogID))
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodDelete, endpoint, "", nil)
-	if err != nil {
-		return fmt.Errorf("delete jira worklog %s: %w", key, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodDelete, endpoint, "", nil, nil); err != nil {
 		return fmt.Errorf("delete jira worklog %s: %w", key, err)
 	}
 	return nil
@@ -1432,11 +1444,7 @@ func (c *Client) UpdateEditField(ctx context.Context, key string, value EditFiel
 		},
 	}
 	endpoint := "rest/api/3/issue/" + url.PathEscape(key)
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPut, endpoint, "", payload)
-	if err != nil {
-		return fmt.Errorf("update jira field %s: %w", key, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPut, endpoint, "", payload, nil); err != nil {
 		return fmt.Errorf("update jira field %s: %w", key, err)
 	}
 	return nil
@@ -1476,11 +1484,7 @@ func (c *Client) UpdateParent(ctx context.Context, key string, request UpdatePar
 		}
 	}
 	endpoint := "rest/api/3/issue/" + url.PathEscape(key)
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPut, endpoint, "", payload)
-	if err != nil {
-		return fmt.Errorf("update jira parent %s: %w", key, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPut, endpoint, "", payload, nil); err != nil {
 		return fmt.Errorf("update jira parent %s: %w", key, err)
 	}
 	return nil
@@ -1542,11 +1546,7 @@ func (c *Client) UpdateTimeTracking(ctx context.Context, key string, request Upd
 		},
 	}
 	endpoint := "rest/api/3/issue/" + url.PathEscape(key)
-	restRequest, err := c.rest.NewRequest(ctx, http.MethodPut, endpoint, "", payload)
-	if err != nil {
-		return fmt.Errorf("update jira time tracking %s: %w", key, err)
-	}
-	if _, err := c.rest.Call(restRequest, nil); err != nil {
+	if _, err := c.restCallWithRetry(ctx, http.MethodPut, endpoint, "", payload, nil); err != nil {
 		return fmt.Errorf("update jira time tracking %s: %w", key, err)
 	}
 	return nil
@@ -1892,12 +1892,9 @@ func (c *Client) SearchAssignableUsers(ctx context.Context, issueKey string, que
 	params.Set("maxResults", strconv.Itoa(maxResults))
 	params.Set("query", query)
 	endpoint := "rest/api/3/user/assignable/search?" + params.Encode()
-	request, err := c.rest.NewRequest(ctx, http.MethodGet, endpoint, "", nil)
-	if err != nil {
-		return nil, fmt.Errorf("search jira assignable users %s: %w", issueKey, err)
-	}
 	var rawUsers []model.UserScheme
-	if _, err := c.rest.Call(request, &rawUsers); err != nil {
+
+	if _, err := c.restCallWithRetry(ctx, http.MethodGet, endpoint, "", nil, &rawUsers); err != nil {
 		return nil, fmt.Errorf("search jira assignable users %s: %w", issueKey, err)
 	}
 	users := make([]User, 0, len(rawUsers))

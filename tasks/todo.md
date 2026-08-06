@@ -1,5 +1,25 @@
 # Task Plan
 
+## Codex/Claude Provider Switch - 2026-07-10
+
+- [x] Add focused tests for Codex provider selection and config persistence.
+- [x] Implement the smallest provider switch using the existing AI feature flags and gates.
+- [x] Route existing AI requests through the selected local provider.
+- [x] Verify focused tests and broader checks.
+
+### Implementation Notes
+
+- Keep the existing Claude-named UI surfaces in this slice; broad copy and symbol renames are follow-up work.
+- Default to existing Claude behavior unless config explicitly selects Codex.
+- Run Codex in read-only `codex exec` mode for current draft/review workflows.
+
+### Review
+
+- Added `provider = "claude"|"codex"` to the existing `[claude]` config block and config editor.
+- Routed startup checks, TUI AI requests, and CLI drafting helpers through the selected local CLI.
+- Codex runs current draft/review prompts with `codex exec --sandbox read-only`.
+- Verification: focused provider tests, `go test ./... -count=1`, and `make docs-check` passed.
+
 ## Sprint Tracking Regression Fix - 2026-07-09
 
 - [x] Add focused regression tests for Start Work and toil creation adding tickets to the configured active sprint.

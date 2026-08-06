@@ -18,6 +18,7 @@ import (
 type ClaudeStatus struct {
 	Enabled   bool
 	Available bool
+	Provider  string
 	Command   string
 	Version   string
 	Message   string
@@ -26,6 +27,7 @@ type ClaudeStatus struct {
 
 type ClaudeConfig struct {
 	Enabled             bool
+	Provider            string
 	TicketPlan          bool
 	TicketAssist        bool
 	DraftComment        bool
