@@ -237,6 +237,92 @@ type fieldEditState struct {
 	issueLinkDeleteSubmitting         bool
 }
 
+type createState struct {
+	issueLinkDeleteID            string
+	issueLinkDeleteTarget        string
+	userSearchCache              *ttlcache.Cache[string, []jira.User]
+	summaryFocus                 bool
+	summaryEditing               bool
+	summaryDraft                 string
+	summaryDirty                 bool
+	summaryEditor                textarea.Model
+	summaryEditorReady           bool
+	createOpen                   bool
+	createProjectKey             string
+	createParentKey              string
+	createParentSummary          string
+	createIssueTypes             []jira.CreateIssueType
+	createIssueTypesCache        *ttlcache.Cache[string, jiraCacheRecord[[]jira.CreateIssueType]]
+	selectedCreateIssueType      int
+	createIssueTypesLoading      bool
+	createIssueTypesErr          error
+	createFields                 []jira.CreateField
+	createFieldsCache            *ttlcache.Cache[string, jiraCacheRecord[[]jira.CreateField]]
+	createFieldsLoading          bool
+	createFieldsErr              error
+	createIssueType              jira.CreateIssueType
+	createChangingType           bool
+	createAIGeneratedMode        bool
+	createFieldFocus             int
+	createSummaryDraft           string
+	createDescriptionDraft       string
+	createSummaryEditor          textarea.Model
+	createSummaryEditorReady     bool
+	createDescriptionEditor      textarea.Model
+	createDescriptionEditorReady bool
+	createAIPromptLoading        bool
+	createAIPromptErr            error
+	createAIPromptStartedAt      time.Time
+	createAIPromptCancel         context.CancelFunc
+	createAIPromptEvents         chan claude.Event
+	createAIPromptProgress       []claude.Event
+	createAIPromptOpen           bool
+	createAIPrompt               string
+	createAIPromptEditor         textarea.Model
+	createAIPromptEditorReady    bool
+	createAIFieldDrafts          map[string]string
+	createAIQuestions            []createAIQuestion
+	selectedCreateAIQuestion     int
+	createAIQuestionAnswering    bool
+	createAIQuestionEditor       textarea.Model
+	createAIQuestionEditorReady  bool
+	createSubmitting             bool
+	createSubmitParentKey        string
+	createSubmitSummary          string
+	createSubmitDescription      string
+	createDynamicValues          map[string]string
+	createDynamicSelections      map[string]int
+	createDynamicFilters         map[string]string
+	createDynamicFilterEditors   map[string]textinput.Model
+	createFieldOptionsLoading    map[string]bool
+	createFieldOptionsErr        map[string]error
+	createFieldOptionsQuery      map[string]string
+	createSubmitFields           []jira.CreateIssueFieldValue
+	toilOpen                     bool
+	toilProjectKey               string
+	toilIssueTypes               []jira.CreateIssueType
+	toilIssueTypesLoading        bool
+	toilIssueTypesErr            error
+	toilFieldFocus               int
+	toilSummaryDraft             string
+	toilTimeDraft                string
+	toilNoteDraft                string
+	toilSummaryEditor            textarea.Model
+	toilSummaryEditorReady       bool
+	toilTimeEditor               textinput.Model
+	toilTimeEditorReady          bool
+	toilNoteEditor               textarea.Model
+	toilNoteEditorReady          bool
+	toilCloseAfterCreate         bool
+	toilSubmitting               bool
+	toilLoggingWork              bool
+	toilLoadingTransitions       bool
+	toilClosing                  bool
+	toilCreatedKey               string
+	toilSubmitIssueType          jira.CreateIssueType
+	toilWorklogRequest           jira.AddWorklogRequest
+}
+
 type Model struct {
 	workers *worker.Pool
 	jql     string
@@ -251,89 +337,7 @@ type Model struct {
 	statusFilter issueStatusFilter
 
 	fieldEditState
-	issueLinkDeleteID                  string
-	issueLinkDeleteTarget              string
-	userSearchCache                    *ttlcache.Cache[string, []jira.User]
-	summaryFocus                       bool
-	summaryEditing                     bool
-	summaryDraft                       string
-	summaryDirty                       bool
-	summaryEditor                      textarea.Model
-	summaryEditorReady                 bool
-	createOpen                         bool
-	createProjectKey                   string
-	createParentKey                    string
-	createParentSummary                string
-	createIssueTypes                   []jira.CreateIssueType
-	createIssueTypesCache              *ttlcache.Cache[string, jiraCacheRecord[[]jira.CreateIssueType]]
-	selectedCreateIssueType            int
-	createIssueTypesLoading            bool
-	createIssueTypesErr                error
-	createFields                       []jira.CreateField
-	createFieldsCache                  *ttlcache.Cache[string, jiraCacheRecord[[]jira.CreateField]]
-	createFieldsLoading                bool
-	createFieldsErr                    error
-	createIssueType                    jira.CreateIssueType
-	createChangingType                 bool
-	createAIGeneratedMode              bool
-	createFieldFocus                   int
-	createSummaryDraft                 string
-	createDescriptionDraft             string
-	createSummaryEditor                textarea.Model
-	createSummaryEditorReady           bool
-	createDescriptionEditor            textarea.Model
-	createDescriptionEditorReady       bool
-	createAIPromptLoading              bool
-	createAIPromptErr                  error
-	createAIPromptStartedAt            time.Time
-	createAIPromptCancel               context.CancelFunc
-	createAIPromptEvents               chan claude.Event
-	createAIPromptProgress             []claude.Event
-	createAIPromptOpen                 bool
-	createAIPrompt                     string
-	createAIPromptEditor               textarea.Model
-	createAIPromptEditorReady          bool
-	createAIFieldDrafts                map[string]string
-	createAIQuestions                  []createAIQuestion
-	selectedCreateAIQuestion           int
-	createAIQuestionAnswering          bool
-	createAIQuestionEditor             textarea.Model
-	createAIQuestionEditorReady        bool
-	createSubmitting                   bool
-	createSubmitParentKey              string
-	createSubmitSummary                string
-	createSubmitDescription            string
-	createDynamicValues                map[string]string
-	createDynamicSelections            map[string]int
-	createDynamicFilters               map[string]string
-	createDynamicFilterEditors         map[string]textinput.Model
-	createFieldOptionsLoading          map[string]bool
-	createFieldOptionsErr              map[string]error
-	createFieldOptionsQuery            map[string]string
-	createSubmitFields                 []jira.CreateIssueFieldValue
-	toilOpen                           bool
-	toilProjectKey                     string
-	toilIssueTypes                     []jira.CreateIssueType
-	toilIssueTypesLoading              bool
-	toilIssueTypesErr                  error
-	toilFieldFocus                     int
-	toilSummaryDraft                   string
-	toilTimeDraft                      string
-	toilNoteDraft                      string
-	toilSummaryEditor                  textarea.Model
-	toilSummaryEditorReady             bool
-	toilTimeEditor                     textinput.Model
-	toilTimeEditorReady                bool
-	toilNoteEditor                     textarea.Model
-	toilNoteEditorReady                bool
-	toilCloseAfterCreate               bool
-	toilSubmitting                     bool
-	toilLoggingWork                    bool
-	toilLoadingTransitions             bool
-	toilClosing                        bool
-	toilCreatedKey                     string
-	toilSubmitIssueType                jira.CreateIssueType
-	toilWorklogRequest                 jira.AddWorklogRequest
+	createState
 	detailViewport                     viewport.Model
 	detailViewportReady                bool
 	linkFocus                          bool
@@ -889,15 +893,17 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 		transitionsCache:      newJiraCache[[]jira.Transition](issueTransitionsCacheRetentionTTL),
 		editMetadata:          make(map[string]jira.EditMetadata),
 		editMetadataCache:     newJiraCache[jira.EditMetadata](issueEditMetadataCacheRetentionTTL),
-		createIssueTypesCache: newJiraCache[[]jira.CreateIssueType](createIssueTypesCacheRetentionTTL),
-		createFieldsCache:     newJiraCache[[]jira.CreateField](createFieldsCacheRetentionTTL),
 		expandedChildrenCache: newJiraCache[[]jira.Issue](expandedChildrenCacheRetentionTTL),
 		planningSprints:       make(map[int][]jira.Sprint),
 		planningSprintPages:   make(map[int]jira.SprintPage),
 		detailState:           detailState{detailSectionOffset: make(map[string]int)},
-		userSearchCache:       ttlcache.New[string, []jira.User](ttlcache.WithTTL[string, []jira.User](userSearchCacheTTL)),
-		claudeRunner:          claude.LocalRunner{},
-		now:                   time.Now,
+		createState: createState{
+			createIssueTypesCache: newJiraCache[[]jira.CreateIssueType](createIssueTypesCacheRetentionTTL),
+			createFieldsCache:     newJiraCache[[]jira.CreateField](createFieldsCacheRetentionTTL),
+			userSearchCache:       ttlcache.New[string, []jira.User](ttlcache.WithTTL[string, []jira.User](userSearchCacheTTL)),
+		},
+		claudeRunner: claude.LocalRunner{},
+		now:          time.Now,
 	}
 	for _, option := range options {
 		option(&model)
