@@ -752,26 +752,49 @@ func (m Model) renderDetailControlStrip(width int) string {
 	}
 	detail, hasDetail := m.details[selected.Key]
 	display := m.displayIssueForDetail(selected, detail, hasDetail)
-	parts := []string{
-		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" v", m.focusedDetailTargetID() == "status"),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" v", m.focusedDetailTargetID() == "priority"),
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" v", m.focusedDetailTargetID() == "assignee"),
+	primary := []string{
+		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.focusedDetailTargetID() == "status"),
+		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.focusedDetailTargetID() == "priority"),
+		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.focusedDetailTargetID() == "assignee"),
 	}
+	secondary := []string{}
 	if hasDetail {
-		parts = append(parts, m.detailMetaPart("Updated", formatTime(detail.Updated)))
+		secondary = append(secondary, m.detailMetaPart("Updated", formatTime(detail.Updated)))
 	}
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
-		parts = append(parts, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
+		secondary = append(secondary, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
 	separator := m.theme.Muted.Render("   ")
-	for len(parts) > 0 {
-		line := strings.Join(parts, separator)
-		if lipgloss.Width(line) <= width {
-			return line
+	firstLine := strings.Join(primary, separator)
+	if lipgloss.Width(firstLine) > width {
+		for len(primary) > 0 {
+			line := strings.Join(primary, separator)
+			if lipgloss.Width(line) <= width {
+				firstLine = line
+				break
+			}
+			primary = primary[:len(primary)-1]
 		}
-		parts = parts[:len(parts)-1]
+		if lipgloss.Width(firstLine) > width {
+			return ""
+		}
 	}
-	return ""
+	if len(secondary) == 0 {
+		return firstLine
+	}
+	secondLine := strings.Join(secondary, separator)
+	for len(secondary) > 0 {
+		line := strings.Join(secondary, separator)
+		if lipgloss.Width(line) <= width {
+			secondLine = line
+			break
+		}
+		secondary = secondary[:len(secondary)-1]
+	}
+	if lipgloss.Width(secondLine) > width {
+		return firstLine
+	}
+	return firstLine + "\n" + secondLine
 }
 
 func (m Model) detailMetaPart(label string, value string) string {
@@ -1518,9 +1541,9 @@ func (m Model) renderHierarchySection(issue jira.Issue, width int) string {
 
 func (m Model) renderHierarchyEmptyState(issue jira.Issue, width int) string {
 	if issue.ParentKey != "" {
-		return m.detailEmptyState("No child or subtask issues loaded in the current view.", width)
+		return m.detailEmptyState("No children loaded · x open children · X all children · from issue list", width)
 	}
-	return m.detailEmptyState("No parent, child, or subtask issues loaded in the current view.", width)
+	return m.detailEmptyState("No hierarchy loaded · x open children · X all children · from issue list", width)
 }
 
 func (m Model) renderHierarchyGroup(label string, groupRows []hierarchyRow, width int) string {

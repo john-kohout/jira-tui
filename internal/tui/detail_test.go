@@ -1059,7 +1059,7 @@ func TestHierarchySectionShowsKnownParentEmptyState(t *testing.T) {
 
 	view := model.render()
 
-	for _, want := range []string{"Path", "Parent", "ABC-1", "Parent story", "No child or subtask issues loaded in the current view."} {
+	for _, want := range []string{"Path", "Parent", "ABC-1", "Parent story", "No children loaded · x open children · X all children · from issue list"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q in %q", want, view)
 		}

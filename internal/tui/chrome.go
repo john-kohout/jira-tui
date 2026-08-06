@@ -249,6 +249,7 @@ func (m Model) renderFooterHelpWithBindings(context keyContext, bindings []keyBi
 	available := max(20, layout.contentWidth)
 	rendered := m.footerContextLabel(context, available)
 	currentGroup := ""
+	renderedCount := 0
 	for _, binding := range bindings {
 		next := m.renderFooterBindingHelp(binding)
 		if currentGroup != "" && binding.Group != currentGroup {
@@ -263,6 +264,19 @@ func (m Model) renderFooterHelpWithBindings(context keyContext, bindings []keyBi
 		}
 		rendered = candidate
 		currentGroup = binding.Group
+		renderedCount++
+	}
+	if renderedCount < len(bindings) {
+		overflow := m.theme.Muted.Render("…") + " " + m.renderFooterBindingHelp(keyBinding{Keys: []string{"?"}, Label: "more"})
+		candidate := overflow
+		if rendered != "" {
+			candidate = rendered + m.theme.Muted.Render("  ") + overflow
+		}
+		if lipgloss.Width(candidate) <= available {
+			rendered = candidate
+		} else if rendered == m.footerContextLabel(context, available) {
+			rendered = overflow
+		}
 	}
 	return rendered
 }

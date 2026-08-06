@@ -251,7 +251,7 @@ func (m Model) renderIssueList(layout browserLayout) string {
 	} else if len(m.issues) > 0 && m.statusFilter == issueStatusFilterActive {
 		b.WriteString(m.theme.Muted.Render("Active filter hides all loaded issues. Press f show all."))
 	} else {
-		b.WriteString(m.theme.Muted.Render("No issues found for this view."))
+		b.WriteString(m.theme.Muted.Render(m.issueListEmptyMessage()))
 	}
 
 	title := m.issueListTitle(len(rows), rowCount, start, end)
@@ -262,6 +262,14 @@ func (m Model) renderIssueList(layout browserLayout) string {
 	return m.theme.ActivePane.Width(layout.listWidth).Render(content)
 }
 
+func (m Model) issueListEmptyMessage() string {
+	view := m.activeViewName()
+	if strings.TrimSpace(view) != "" {
+		return fmt.Sprintf("No issues for %s · / edit JQL · tab switch views · r refresh", view)
+	}
+	return "No issues for this view · / edit JQL · tab switch views · r refresh"
+}
+
 func (m Model) renderIssueLanes(layout browserLayout) string {
 	lines := m.issueLaneRenderLines(layout)
 	rows := issueRenderRows(lines)
@@ -269,7 +277,7 @@ func (m Model) renderIssueLanes(layout browserLayout) string {
 		if len(m.issues) > 0 && m.statusFilter == issueStatusFilterActive {
 			rows = append(rows, m.theme.Muted.Render("Active filter hides all loaded issues. Press f show all."))
 		} else {
-			rows = append(rows, m.theme.Muted.Render("No issues found for this view."))
+			rows = append(rows, m.theme.Muted.Render(m.issueListEmptyMessage()))
 		}
 	}
 	rowCount := layout.rows

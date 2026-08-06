@@ -5,7 +5,8 @@ Filter  ABC · updated desc
 │                                                                                                                  │
 │  ABC-1 In Progress Story                                                                                         │
 │  Tighten deployment review flow                                                                                  │
-│  Status In Progress v   Priority High v   Assignee Jon v   Updated 2026-07-06 05:30   Reporter Rae               │
+│  Status In Progress ▾   Priority High ▾   Assignee Jon ▾                                                         │
+│  Updated 2026-07-06 05:30   Reporter Rae                                                                         │
 │  Overview   > Ticket Dashboard   Comments 1   Worklog 1   Hierarchy   Claude                                     │
 │                                                                                                                  │
 │  Ticket Dashboard ──────────────────────────────────────────────────────────────────────────── next actions      │
@@ -28,4 +29,4 @@ Filter  ABC · updated desc
 │                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-Ticket Detail  ? help  |  esc back  j/k scroll  |  tab section  |  . actions  n new  T toil  |  a ai  |  o open
+Ticket Detail  ? help  |  esc back  j/k scroll  |  tab section  |  . actions  |  a ai  |  o open

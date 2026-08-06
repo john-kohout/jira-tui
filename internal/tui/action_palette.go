@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -84,7 +85,12 @@ func (m Model) renderActionPalette(layout browserLayout) string {
 		})
 	}
 	lines = append(lines, "", m.detailTable(0, []string{"", "ACTION", "TYPE", "DETAIL"}, rows, nil))
+	total := len(m.detailActions())
+	filterText := strings.TrimSpace(m.actionPaletteEditorValue())
 	footer := "type filter  j/k select  enter run  esc close"
+	if filterText != "" {
+		footer = fmt.Sprintf("%d/%d  %s", len(actions), total, footer)
+	}
 	return m.renderDetailDialogWithLimit(layout.contentWidth, "Ticket Actions", subtitle, strings.Join(lines, "\n"), footer, width)
 }
 
