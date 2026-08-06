@@ -712,11 +712,45 @@ func (p *Pool) Submit(request Request) error {
 	if p.admittedLocked() >= p.capacity() {
 		droppedRequest, droppedWaiters, ok := p.dropQueuedLowerPriorityLocked(request.Priority)
 		if !ok {
-			p.mu.Unlock()
-			return ErrQueueFull
+			if request.Priority == PriorityForeground || request.Priority == PriorityWrite {
+				p.mu.Unlock()
+				for attempt := 0; attempt < 4; attempt++ {
+					time.Sleep(50 * time.Millisecond)
+					p.mu.Lock()
+					if p.admittedLocked() < p.capacity() {
+						break
+					}
+					req, waiters, ok := p.dropQueuedLowerPriorityLocked(request.Priority)
+					if ok {
+						dropped = append(dropped, Result{ID: req.ID, Kind: req.Kind, Err: ErrQueueFull})
+						dropped = append(dropped, waiters...)
+						if p.admittedLocked() < p.capacity() {
+							break
+						}
+					}
+					if attempt == 3 {
+						p.mu.Unlock()
+						return ErrQueueFull
+					}
+					p.mu.Unlock()
+				}
+				if p.admittedLocked() >= p.capacity() {
+					req, waiters, ok := p.dropQueuedLowerPriorityLocked(request.Priority)
+					if !ok {
+						p.mu.Unlock()
+						return ErrQueueFull
+					}
+					dropped = append(dropped, Result{ID: req.ID, Kind: req.Kind, Err: ErrQueueFull})
+					dropped = append(dropped, waiters...)
+				}
+			} else {
+				p.mu.Unlock()
+				return ErrQueueFull
+			}
+		} else {
+			dropped = append(dropped, Result{ID: droppedRequest.ID, Kind: droppedRequest.Kind, Err: ErrQueueFull})
+			dropped = append(dropped, droppedWaiters...)
 		}
-		dropped = append(dropped, Result{ID: droppedRequest.ID, Kind: droppedRequest.Kind, Err: ErrQueueFull})
-		dropped = append(dropped, droppedWaiters...)
 	}
 
 	p.enqueueLocked(request)

@@ -1,9 +1,14 @@
 package events
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/ThreeDotsLabs/watermill"
@@ -88,8 +93,10 @@ type AITaskPayload struct {
 }
 
 type Stream struct {
-	pubsub *gochannel.GoChannel
-	now    func() time.Time
+	pubsub      *gochannel.GoChannel
+	now         func() time.Time
+	persistPath string
+	persistMu   sync.Mutex
 }
 
 type Option func(*Stream)
@@ -102,6 +109,32 @@ func WithNow(now func() time.Time) Option {
 	}
 }
 
+func WithPersistPath(path string) Option {
+	return func(s *Stream) {
+		s.persistPath = strings.TrimSpace(path)
+	}
+}
+
+func defaultPersistPath() string {
+	if os.Getenv("JIRA_TUI_EVENTS_PERSIST") != "1" {
+		return ""
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "jira-tui", "events.jsonl")
+}
+
+func shouldPersistEvent(t Type) bool {
+	switch t {
+	case TypeJiraTicketNew, TypeJiraTicketUpdated, TypeAITaskRequested, TypeAITaskProgress, TypeAITaskCompleted, TypeAITaskFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 func NewStream(options ...Option) *Stream {
 	stream := &Stream{
 		pubsub: gochannel.NewGoChannel(gochannel.Config{OutputChannelBuffer: 64}, watermill.NopLogger{}),
@@ -110,7 +143,89 @@ func NewStream(options ...Option) *Stream {
 	for _, option := range options {
 		option(stream)
 	}
+	if stream.persistPath == "" {
+		if p := defaultPersistPath(); p != "" {
+			stream.persistPath = p
+		}
+	}
 	return stream
+}
+
+func (s *Stream) appendPersistedEvent(data []byte) {
+	if s.persistPath == "" || len(data) == 0 {
+		return
+	}
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	dir := filepath.Dir(s.persistPath)
+	_ = os.MkdirAll(dir, 0o700)
+	_ = os.Chmod(dir, 0o700)
+	f, err := os.OpenFile(s.persistPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(append(data, '\n'))
+	_ = f.Chmod(0o600)
+	_ = f.Close()
+	_ = s.capPersistedFileLocked()
+}
+
+func (s *Stream) capPersistedFileLocked() error {
+	f, err := os.Open(s.persistPath)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	var lines []string
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
+	}
+	if len(lines) <= 1000 {
+		return nil
+	}
+	lines = lines[len(lines)-1000:]
+	tmp := s.persistPath + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		return nil
+	}
+	_ = os.Chmod(tmp, 0o600)
+	return os.Rename(tmp, s.persistPath)
+}
+
+func (s *Stream) readPersistedEvents() []Event {
+	if s.persistPath == "" {
+		return nil
+	}
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	f, err := os.Open(s.persistPath)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []Event
+	scanner := bufio.NewScanner(f)
+	// allow large lines
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, 1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var ev Event
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			continue
+		}
+		if shouldPersistEvent(ev.Type) {
+			out = append(out, ev)
+		}
+	}
+	if len(out) > 1000 {
+		out = out[len(out)-1000:]
+	}
+	return out
 }
 
 func (s *Stream) Publish(ctx context.Context, event Event) error {
@@ -130,7 +245,11 @@ func (s *Stream) Publish(ctx context.Context, event Event) error {
 	if err != nil {
 		return err
 	}
-	return s.pubsub.Publish(topicAll, message.NewMessage(event.ID, payload))
+	err = s.pubsub.Publish(topicAll, message.NewMessage(event.ID, payload))
+	if err == nil && s.persistPath != "" && shouldPersistEvent(event.Type) {
+		s.appendPersistedEvent(payload)
+	}
+	return err
 }
 
 func (s *Stream) Subscribe(ctx context.Context) (<-chan Event, error) {
@@ -141,9 +260,17 @@ func (s *Stream) Subscribe(ctx context.Context) (<-chan Event, error) {
 	if err != nil {
 		return nil, err
 	}
+	persisted := s.readPersistedEvents()
 	events := make(chan Event)
 	go func() {
 		defer close(events)
+		for _, ev := range persisted {
+			select {
+			case events <- ev:
+			case <-ctx.Done():
+				return
+			}
+		}
 		for msg := range messages {
 			var event Event
 			if err := json.Unmarshal(msg.Payload, &event); err != nil {

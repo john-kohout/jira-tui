@@ -68,15 +68,15 @@ const (
 	createDescriptionFieldIndex
 )
 
-type Model struct {
-	workers      *worker.Pool
-	jql          string
-	views        []config.IssueView
-	view         int
-	mode         mode
-	sort         sortMode
-	statusFilter issueStatusFilter
+type listState struct {
+	issues             []jira.Issue
+	collapsedIssueKeys map[string]bool
+	issueLayout        issueLayoutMode
+	selected           int
+	offset             int
+}
 
+type queryState struct {
 	queryOpen                    bool
 	queryMode                    queryMode
 	queryJQLDraft                string
@@ -103,42 +103,57 @@ type Model struct {
 	querySaveViewIndex           int
 	queryAICancel                context.CancelFunc
 	activeQueryAIReqID           int
+}
 
-	issues                             []jira.Issue
-	collapsedIssueKeys                 map[string]bool
-	issueLayout                        issueLayoutMode
-	selected                           int
-	offset                             int
-	detailOffset                       int
-	detailSectionOffset                map[string]int
-	detailFocus                        int
-	detailBackStack                    []int
-	hierarchyFocus                     bool
-	selectedHierarchy                  int
-	commentFocus                       bool
-	selectedComment                    int
-	actionFocus                        bool
-	selectedAction                     int
-	actionPaletteOpen                  bool
-	actionPaletteFilter                string
-	actionPaletteEditor                textinput.Model
-	actionPaletteEditorReady           bool
-	selectedActionPalette              int
-	startWorkflowOpen                  bool
-	startWorkflowPreparing             bool
-	startWorkflowPlanning              bool
-	startWorkflowApplying              bool
-	startWorkflow                      startworkflow.Model
-	startWorkflowIssue                 jira.Issue
-	startWorkflowResult                startworkflow.Result
-	startWorkflowOutcomes              []startworkflow.Outcome
-	startWorkflowBranchSucceeded       bool
-	startWorkflowErr                   error
-	activeStartRepoReqID               int
-	activeStartBranchReqID             int
-	activeStartIssueReqID              int
-	gitConfig                          config.Git
-	gitClient                          gitworkflow.Client
+type detailState struct {
+	detailOffset             int
+	detailSectionOffset      map[string]int
+	detailFocus              int
+	detailBackStack          []int
+	hierarchyFocus           bool
+	selectedHierarchy        int
+	commentFocus             bool
+	selectedComment          int
+	actionFocus              bool
+	selectedAction           int
+	actionPaletteOpen        bool
+	actionPaletteFilter      string
+	actionPaletteEditor      textinput.Model
+	actionPaletteEditorReady bool
+	selectedActionPalette    int
+}
+
+type startWorkflowState struct {
+	startWorkflowOpen            bool
+	startWorkflowPreparing       bool
+	startWorkflowPlanning        bool
+	startWorkflowApplying        bool
+	startWorkflow                startworkflow.Model
+	startWorkflowIssue           jira.Issue
+	startWorkflowResult          startworkflow.Result
+	startWorkflowOutcomes        []startworkflow.Outcome
+	startWorkflowBranchSucceeded bool
+	startWorkflowErr             error
+	activeStartRepoReqID         int
+	activeStartBranchReqID       int
+	activeStartIssueReqID        int
+	gitConfig                    config.Git
+	gitClient                    gitworkflow.Client
+}
+
+type Model struct {
+	workers *worker.Pool
+	jql     string
+	views   []config.IssueView
+	view    int
+	listState
+	queryState
+	detailState
+	startWorkflowState
+	mode         mode
+	sort         sortMode
+	statusFilter issueStatusFilter
+
 	transitionFocus                    bool
 	selectedTransition                 int
 	transitionFieldEditing             bool
@@ -845,7 +860,7 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 		queueSize:       defaultQueueSize,
 		nextRequestID:   initialRequestID,
 		activeRequestID: initialRequestID,
-		issueLayout:     issueLayoutLanes,
+		listState:       listState{issueLayout: issueLayoutLanes},
 		theme:           ui.NewTheme(config.DefaultTheme()),
 		symbolMode:      symbolModeAuto,
 		skinSymbols:     issueSymbolsFromConfig(config.DefaultTheme().Symbols),
@@ -856,8 +871,10 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			SystemOnNew:               true,
 			MaxItems:                  50,
 		},
-		gitConfig:             config.Defaults().Git,
-		gitClient:             gitworkflow.NewCLIClient(),
+		startWorkflowState: startWorkflowState{
+			gitConfig: config.Defaults().Git,
+			gitClient: gitworkflow.NewCLIClient(),
+		},
 		details:               make(map[string]jira.IssueDetail),
 		activeViewCache:       newIssueViewCache(),
 		detailCache:           newJiraCache[jira.IssueDetail](issueDetailCacheRetentionTTL),
@@ -873,7 +890,7 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 		expandedChildrenCache: newJiraCache[[]jira.Issue](expandedChildrenCacheRetentionTTL),
 		planningSprints:       make(map[int][]jira.Sprint),
 		planningSprintPages:   make(map[int]jira.SprintPage),
-		detailSectionOffset:   make(map[string]int),
+		detailState:           detailState{detailSectionOffset: make(map[string]int)},
 		userSearchCache:       ttlcache.New[string, []jira.User](ttlcache.WithTTL[string, []jira.User](userSearchCacheTTL)),
 		claudeRunner:          claude.LocalRunner{},
 		now:                   time.Now,
