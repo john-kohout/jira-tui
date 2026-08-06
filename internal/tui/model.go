@@ -323,50 +323,39 @@ type createState struct {
 	toilWorklogRequest           jira.AddWorklogRequest
 }
 
-type Model struct {
-	workers *worker.Pool
-	jql     string
-	views   []config.IssueView
-	view    int
-	listState
-	queryState
-	detailState
-	startWorkflowState
-	mode         mode
-	sort         sortMode
-	statusFilter issueStatusFilter
+type uiState struct {
+	detailViewport              viewport.Model
+	detailViewportReady         bool
+	linkFocus                   bool
+	selectedLink                int
+	width                       int
+	height                      int
+	helpOpen                    bool
+	helpOffset                  int
+	diagnosticsOpen             bool
+	diagnosticsEvents           []diagnosticEvent
+	bugReportOpen               bool
+	bugReportFieldFocus         int
+	bugReportTitleDraft         string
+	bugReportTitleEditor        textinput.Model
+	bugReportTitleEditorReady   bool
+	bugReportBodyDraft          string
+	bugReportBodyEditor         textarea.Model
+	bugReportBodyEditorReady    bool
+	bugReportIncludeDiagnostics bool
+	bugReportPolishing          bool
+	activeBugReportAIReqID      int
+	workerRequestStartedAt      map[int]time.Time
+	eventStream                 eventStream
+	eventInbox                  <-chan events.Event
+	eventConsumers              []func(events.Event)
+	notificationConfig          NotificationConfig
+	notifications               []notification
+	notificationPanelOpen       bool
+	selectedNotification        int
+}
 
-	fieldEditState
-	createState
-	detailViewport                     viewport.Model
-	detailViewportReady                bool
-	linkFocus                          bool
-	selectedLink                       int
-	width                              int
-	height                             int
-	helpOpen                           bool
-	helpOffset                         int
-	diagnosticsOpen                    bool
-	diagnosticsEvents                  []diagnosticEvent
-	bugReportOpen                      bool
-	bugReportFieldFocus                int
-	bugReportTitleDraft                string
-	bugReportTitleEditor               textinput.Model
-	bugReportTitleEditorReady          bool
-	bugReportBodyDraft                 string
-	bugReportBodyEditor                textarea.Model
-	bugReportBodyEditorReady           bool
-	bugReportIncludeDiagnostics        bool
-	bugReportPolishing                 bool
-	activeBugReportAIReqID             int
-	workerRequestStartedAt             map[int]time.Time
-	eventStream                        eventStream
-	eventInbox                         <-chan events.Event
-	eventConsumers                     []func(events.Event)
-	notificationConfig                 NotificationConfig
-	notifications                      []notification
-	notificationPanelOpen              bool
-	selectedNotification               int
+type aiState struct {
 	claudeConfig                       ClaudeConfig
 	claudeStatus                       ClaudeStatus
 	claudeRunner                       claudeRunner
@@ -438,7 +427,26 @@ type Model struct {
 	claudeSubtaskReviewPendingKind     claudeSubtaskReviewRequestKind
 	activeClaudeSubtaskReviewReqID     int
 	activeCreateAIPromptReqID          int
-	now                                func() time.Time
+}
+
+type Model struct {
+	workers *worker.Pool
+	jql     string
+	views   []config.IssueView
+	view    int
+	listState
+	queryState
+	detailState
+	startWorkflowState
+	mode         mode
+	sort         sortMode
+	statusFilter issueStatusFilter
+
+	fieldEditState
+	createState
+	uiState
+	aiState
+	now func() time.Time
 
 	loading             bool
 	refreshing          bool
@@ -872,13 +880,13 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 		theme:           ui.NewTheme(config.DefaultTheme()),
 		symbolMode:      symbolModeAuto,
 		skinSymbols:     issueSymbolsFromConfig(config.DefaultTheme().Symbols),
-		notificationConfig: NotificationConfig{
+		uiState: uiState{notificationConfig: NotificationConfig{
 			Enabled:                   true,
 			AutoOpenPanel:             true,
 			KeepPanelOpenUntilCleared: true,
 			SystemOnNew:               true,
 			MaxItems:                  50,
-		},
+		}},
 		startWorkflowState: startWorkflowState{
 			gitConfig: config.Defaults().Git,
 			gitClient: gitworkflow.NewCLIClient(),
@@ -902,8 +910,8 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			createFieldsCache:     newJiraCache[[]jira.CreateField](createFieldsCacheRetentionTTL),
 			userSearchCache:       ttlcache.New[string, []jira.User](ttlcache.WithTTL[string, []jira.User](userSearchCacheTTL)),
 		},
-		claudeRunner: claude.LocalRunner{},
-		now:          time.Now,
+		aiState: aiState{claudeRunner: claude.LocalRunner{}},
+		now:     time.Now,
 	}
 	for _, option := range options {
 		option(&model)
