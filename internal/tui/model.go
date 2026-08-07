@@ -429,25 +429,7 @@ type aiState struct {
 	activeCreateAIPromptReqID          int
 }
 
-type Model struct {
-	workers *worker.Pool
-	jql     string
-	views   []config.IssueView
-	view    int
-	listState
-	queryState
-	detailState
-	startWorkflowState
-	mode         mode
-	sort         sortMode
-	statusFilter issueStatusFilter
-
-	fieldEditState
-	createState
-	uiState
-	aiState
-	now func() time.Time
-
+type remainingState struct {
 	loading             bool
 	refreshing          bool
 	viewStale           bool
@@ -456,7 +438,6 @@ type Model struct {
 	activeViewCache     *ttlcache.Cache[string, issueViewCacheRecord]
 	activeViewStore     activeViewStore
 	activeViewNamespace string
-
 	planningProjectKey         string
 	planningBoards             []jira.Board
 	planningBoardPage          jira.BoardPage
@@ -471,7 +452,6 @@ type Model struct {
 	activePlanningSprintsReqID int
 	activePlanningSprintReqIDs map[int]int
 	planningSprintQueue        []int
-
 	details                           map[string]jira.IssueDetail
 	detailCache                       *ttlcache.Cache[string, jiraCacheRecord[jira.IssueDetail]]
 	detailLoading                     bool
@@ -610,7 +590,6 @@ type Model struct {
 	defaultTeamFieldID                string
 	defaultTeamID                     string
 	defaultTeamName                   string
-
 	refreshInterval   time.Duration
 	requestTimeout    time.Duration
 	workerCount       int
@@ -624,6 +603,28 @@ type Model struct {
 	savedViewsWriter  SavedViewsWriter
 	diagnosticSink    diagnosticSink
 	diagnosticLogPath string
+}
+
+type Model struct {
+	workers *worker.Pool
+	jql     string
+	views   []config.IssueView
+	view    int
+	listState
+	queryState
+	detailState
+	startWorkflowState
+	mode         mode
+	sort         sortMode
+	statusFilter issueStatusFilter
+
+	fieldEditState
+	createState
+	uiState
+	aiState
+	now func() time.Time
+
+	remainingState
 }
 
 type mode int
@@ -870,16 +871,7 @@ type queryAIResultMsg struct {
 func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 	model := Model{
 		jql:             jql,
-		loading:         true,
-		requestTimeout:  defaultRequestTimeout,
-		workerCount:     defaultWorkerCount,
-		queueSize:       defaultQueueSize,
-		nextRequestID:   initialRequestID,
-		activeRequestID: initialRequestID,
 		listState:       listState{issueLayout: issueLayoutLanes},
-		theme:           ui.NewTheme(config.DefaultTheme()),
-		symbolMode:      symbolModeAuto,
-		skinSymbols:     issueSymbolsFromConfig(config.DefaultTheme().Symbols),
 		uiState: uiState{notificationConfig: NotificationConfig{
 			Enabled:                   true,
 			AutoOpenPanel:             true,
@@ -891,19 +883,6 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			gitConfig: config.Defaults().Git,
 			gitClient: gitworkflow.NewCLIClient(),
 		},
-		details:               make(map[string]jira.IssueDetail),
-		activeViewCache:       newIssueViewCache(),
-		detailCache:           newJiraCache[jira.IssueDetail](issueDetailCacheRetentionTTL),
-		comments:              make(map[string][]jira.Comment),
-		commentsCache:         newJiraCache[[]jira.Comment](issueCommentsCacheRetentionTTL),
-		worklogs:              make(map[string][]jira.Worklog),
-		transitions:           make(map[string][]jira.Transition),
-		transitionsCache:      newJiraCache[[]jira.Transition](issueTransitionsCacheRetentionTTL),
-		editMetadata:          make(map[string]jira.EditMetadata),
-		editMetadataCache:     newJiraCache[jira.EditMetadata](issueEditMetadataCacheRetentionTTL),
-		expandedChildrenCache: newJiraCache[[]jira.Issue](expandedChildrenCacheRetentionTTL),
-		planningSprints:       make(map[int][]jira.Sprint),
-		planningSprintPages:   make(map[int]jira.SprintPage),
 		detailState:           detailState{detailSectionOffset: make(map[string]int)},
 		createState: createState{
 			createIssueTypesCache: newJiraCache[[]jira.CreateIssueType](createIssueTypesCacheRetentionTTL),
@@ -911,6 +890,30 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			userSearchCache:       ttlcache.New[string, []jira.User](ttlcache.WithTTL[string, []jira.User](userSearchCacheTTL)),
 		},
 		aiState: aiState{claudeRunner: claude.LocalRunner{}},
+		remainingState: remainingState{
+			loading:         true,
+			requestTimeout:  defaultRequestTimeout,
+			workerCount:     defaultWorkerCount,
+			queueSize:       defaultQueueSize,
+			nextRequestID:   initialRequestID,
+			activeRequestID: initialRequestID,
+			theme:           ui.NewTheme(config.DefaultTheme()),
+			symbolMode:      symbolModeAuto,
+			skinSymbols:     issueSymbolsFromConfig(config.DefaultTheme().Symbols),
+			details:               make(map[string]jira.IssueDetail),
+			activeViewCache:       newIssueViewCache(),
+			detailCache:           newJiraCache[jira.IssueDetail](issueDetailCacheRetentionTTL),
+			comments:              make(map[string][]jira.Comment),
+			commentsCache:         newJiraCache[[]jira.Comment](issueCommentsCacheRetentionTTL),
+			worklogs:              make(map[string][]jira.Worklog),
+			transitions:           make(map[string][]jira.Transition),
+			transitionsCache:      newJiraCache[[]jira.Transition](issueTransitionsCacheRetentionTTL),
+			editMetadata:          make(map[string]jira.EditMetadata),
+			editMetadataCache:     newJiraCache[jira.EditMetadata](issueEditMetadataCacheRetentionTTL),
+			expandedChildrenCache: newJiraCache[[]jira.Issue](expandedChildrenCacheRetentionTTL),
+			planningSprints:       make(map[int][]jira.Sprint),
+			planningSprintPages:   make(map[int]jira.SprintPage),
+		},
 		now:     time.Now,
 	}
 	for _, option := range options {
