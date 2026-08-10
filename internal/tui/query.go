@@ -371,18 +371,25 @@ func (m Model) configuredQuerySaveViewEditor(width int) textinput.Model {
 }
 
 func (m Model) queryModeLabel() string {
-	switch m.queryMode {
-	case queryModeAI:
-		return "JQL  |  AI selected  |  Templates  |  Recent  |  Views"
-	case queryModeTemplates:
-		return "JQL  |  AI  |  Templates selected  |  Recent  |  Views"
-	case queryModeRecent:
-		return "JQL  |  AI  |  Templates  |  Recent selected  |  Views"
-	case queryModeViews:
-		return "JQL  |  AI  |  Templates  |  Recent  |  Views selected"
-	default:
-		return "JQL selected  |  AI  |  Templates  |  Recent  |  Views"
+	tabs := []struct {
+		label string
+		mode  queryMode
+	}{
+		{"JQL", queryModeJQL},
+		{"AI", queryModeAI},
+		{"Templates", queryModeTemplates},
+		{"Recent", queryModeRecent},
+		{"Views", queryModeViews},
 	}
+	parts := make([]string, 0, len(tabs))
+	for _, tab := range tabs {
+		if tab.mode == m.queryMode {
+			parts = append(parts, m.theme.Selected.Render("● "+tab.label))
+		} else {
+			parts = append(parts, m.theme.Muted.Render(tab.label))
+		}
+	}
+	return strings.Join(parts, m.theme.Muted.Render("  ·  "))
 }
 
 func (m Model) queryFooterText() string {

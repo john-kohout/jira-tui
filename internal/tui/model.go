@@ -430,28 +430,28 @@ type aiState struct {
 }
 
 type remainingState struct {
-	loading             bool
-	refreshing          bool
-	viewStale           bool
-	err                 error
-	lastSynced          time.Time
-	activeViewCache     *ttlcache.Cache[string, issueViewCacheRecord]
-	activeViewStore     activeViewStore
-	activeViewNamespace string
-	planningProjectKey         string
-	planningBoards             []jira.Board
-	planningBoardPage          jira.BoardPage
-	planningBoardID            int
-	planningSprints            map[int][]jira.Sprint
-	planningSprintPages        map[int]jira.SprintPage
-	planningBoardsLoading      bool
-	planningSprintsLoading     bool
-	planningBoardsErr          error
-	planningSprintsErr         error
-	activePlanningBoardsReqID  int
-	activePlanningSprintsReqID int
-	activePlanningSprintReqIDs map[int]int
-	planningSprintQueue        []int
+	loading                           bool
+	refreshing                        bool
+	viewStale                         bool
+	err                               error
+	lastSynced                        time.Time
+	activeViewCache                   *ttlcache.Cache[string, issueViewCacheRecord]
+	activeViewStore                   activeViewStore
+	activeViewNamespace               string
+	planningProjectKey                string
+	planningBoards                    []jira.Board
+	planningBoardPage                 jira.BoardPage
+	planningBoardID                   int
+	planningSprints                   map[int][]jira.Sprint
+	planningSprintPages               map[int]jira.SprintPage
+	planningBoardsLoading             bool
+	planningSprintsLoading            bool
+	planningBoardsErr                 error
+	planningSprintsErr                error
+	activePlanningBoardsReqID         int
+	activePlanningSprintsReqID        int
+	activePlanningSprintReqIDs        map[int]int
+	planningSprintQueue               []int
 	details                           map[string]jira.IssueDetail
 	detailCache                       *ttlcache.Cache[string, jiraCacheRecord[jira.IssueDetail]]
 	detailLoading                     bool
@@ -590,19 +590,19 @@ type remainingState struct {
 	defaultTeamFieldID                string
 	defaultTeamID                     string
 	defaultTeamName                   string
-	refreshInterval   time.Duration
-	requestTimeout    time.Duration
-	workerCount       int
-	queueSize         int
-	nextRequestID     int
-	activeRequestID   int
-	theme             ui.Theme
-	symbolMode        issueSymbolMode
-	skinSymbols       issueSymbols
-	savedViewWriter   SavedViewWriter
-	savedViewsWriter  SavedViewsWriter
-	diagnosticSink    diagnosticSink
-	diagnosticLogPath string
+	refreshInterval                   time.Duration
+	requestTimeout                    time.Duration
+	workerCount                       int
+	queueSize                         int
+	nextRequestID                     int
+	activeRequestID                   int
+	theme                             ui.Theme
+	symbolMode                        issueSymbolMode
+	skinSymbols                       issueSymbols
+	savedViewWriter                   SavedViewWriter
+	savedViewsWriter                  SavedViewsWriter
+	diagnosticSink                    diagnosticSink
+	diagnosticLogPath                 string
 }
 
 type Model struct {
@@ -870,8 +870,8 @@ type queryAIResultMsg struct {
 
 func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 	model := Model{
-		jql:             jql,
-		listState:       listState{issueLayout: issueLayoutLanes},
+		jql:       jql,
+		listState: listState{issueLayout: issueLayoutLanes},
 		uiState: uiState{notificationConfig: NotificationConfig{
 			Enabled:                   true,
 			AutoOpenPanel:             true,
@@ -883,7 +883,7 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			gitConfig: config.Defaults().Git,
 			gitClient: gitworkflow.NewCLIClient(),
 		},
-		detailState:           detailState{detailSectionOffset: make(map[string]int)},
+		detailState: detailState{detailSectionOffset: make(map[string]int)},
 		createState: createState{
 			createIssueTypesCache: newJiraCache[[]jira.CreateIssueType](createIssueTypesCacheRetentionTTL),
 			createFieldsCache:     newJiraCache[[]jira.CreateField](createFieldsCacheRetentionTTL),
@@ -891,15 +891,15 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 		},
 		aiState: aiState{claudeRunner: claude.LocalRunner{}},
 		remainingState: remainingState{
-			loading:         true,
-			requestTimeout:  defaultRequestTimeout,
-			workerCount:     defaultWorkerCount,
-			queueSize:       defaultQueueSize,
-			nextRequestID:   initialRequestID,
-			activeRequestID: initialRequestID,
-			theme:           ui.NewTheme(config.DefaultTheme()),
-			symbolMode:      symbolModeAuto,
-			skinSymbols:     issueSymbolsFromConfig(config.DefaultTheme().Symbols),
+			loading:               true,
+			requestTimeout:        defaultRequestTimeout,
+			workerCount:           defaultWorkerCount,
+			queueSize:             defaultQueueSize,
+			nextRequestID:         initialRequestID,
+			activeRequestID:       initialRequestID,
+			theme:                 ui.NewTheme(config.DefaultTheme()),
+			symbolMode:            symbolModeAuto,
+			skinSymbols:           issueSymbolsFromConfig(config.DefaultTheme().Symbols),
 			details:               make(map[string]jira.IssueDetail),
 			activeViewCache:       newIssueViewCache(),
 			detailCache:           newJiraCache[jira.IssueDetail](issueDetailCacheRetentionTTL),
@@ -914,7 +914,7 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			planningSprints:       make(map[int][]jira.Sprint),
 			planningSprintPages:   make(map[int]jira.SprintPage),
 		},
-		now:     time.Now,
+		now: time.Now,
 	}
 	for _, option := range options {
 		option(&model)

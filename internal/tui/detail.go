@@ -875,6 +875,7 @@ func (m Model) renderDeveloperWorkbenchSection(ctx detailRenderContext, width in
 	if recent := m.workbenchRecentLine(ctx.display.Key, width); recent != "" {
 		lines = append(lines, recent)
 	}
+	lines = append(lines, "", m.theme.FieldLabel.Render("Do  ● Start Work →  ○ Draft Comment →  ○ Log Work →")+m.theme.Muted.Render("  ·  Context  "+m.workbenchHierarchyState(ctx.display.Key)+" "+m.theme.Selected.Render("[x] load")+"  "+fmt.Sprintf("Links %s · Worklog %s · Comments %s", m.workbenchLinksState(ctx), m.workbenchWorklogState(ctx.display.Key), m.workbenchCommentsState(ctx.display.Key))))
 	lines = append(lines, "", m.detailTable(0, []string{"NEXT ACTION", "STATE", "WHY"}, m.developerWorkbenchRows(ctx, width), nil))
 	lines = append(lines, "", m.detailEmptyState("Use . for Ticket Actions, a for Claude actions, or tab to move through ticket sections.", width))
 	return strings.Join(lines, "\n")
@@ -883,12 +884,10 @@ func (m Model) renderDeveloperWorkbenchSection(ctx detailRenderContext, width in
 func (m Model) developerWorkbenchRows(ctx detailRenderContext, width int) [][]string {
 	key := ctx.display.Key
 	return [][]string{
-		{m.theme.FieldLabel.Render("Start Work"), m.theme.Success.Render("ready"), m.theme.Muted.Render("Review branch and Jira updates before writes.")},
-		{m.theme.FieldLabel.Render("Claude Plan"), m.claudeWorkbenchState(), m.theme.Muted.Render("Read-only plan, Quality Review, or Draft Comment from Claude actions.")},
+		{m.theme.FieldLabel.Render("Start Work"), m.theme.Success.Render("ready"), m.theme.Muted.Render("Branch, assign, transition →")},
 		{m.theme.FieldLabel.Render("Add Comment"), m.theme.Text.Render(m.workbenchCommentsState(key)), m.theme.Muted.Render("Respond from Comments after review/edit.")},
 		{m.theme.FieldLabel.Render("Log Work"), m.theme.Text.Render(m.workbenchWorklogState(key)), m.theme.Muted.Render("Record time without leaving the ticket.")},
-		{m.theme.FieldLabel.Render("Hierarchy"), m.theme.Text.Render(m.workbenchHierarchyState(key)), m.theme.Muted.Render("Inspect related work; x/X loads children from the issue list.")},
-		{m.theme.FieldLabel.Render("Open Jira"), m.theme.Text.Render(m.workbenchLinksState(ctx)), m.theme.Muted.Render(truncate("Open Jira, Copy Key, or copy detected URLs.", max(24, width-30)))},
+		{m.theme.FieldLabel.Render("Hierarchy"), m.theme.Text.Render(m.workbenchHierarchyState(key)), m.theme.Muted.Render("x [x] load · Links/Worklog/Comments in Context →")},
 	}
 }
 

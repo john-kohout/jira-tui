@@ -14,15 +14,16 @@ Filter  ABC · updated desc
 │  Issue ABC-1   Owner Jon   Status In Progress   Priority High                                                    │
 │  Recent Rae: Please make the write gates obvious before posting.                                                 │
 │                                                                                                                  │
+│  Do  ● Start Work →  ○ Draft Comment →  ○ Log Work →  ·  Context  No loaded children [x] load  Links none ·      │
+│  Worklog 1 logged · Comments 1 loaded                                                                            │
+│                                                                                                                  │
 │                                                                                                                  │
 │   NEXT ACTION STATE              WHY                                                                             │
 │                                                                                                                  │
-│   Start Work  ready              Review branch and Jira updates before writes.                                   │
-│   Claude Plan ready              Read-only plan, Quality Review, or Draft Comment from Claude actions.           │
+│   Start Work  ready              Branch, assign, transition →                                                    │
 │   Add Comment 1 loaded           Respond from Comments after review/edit.                                        │
 │   Log Work    1 logged           Record time without leaving the ticket.                                         │
-│   Hierarchy   No loaded children Inspect related work; x/X loads children from the issue list.                   │
-│   Open Jira   none               Open Jira, Copy Key, or copy detected URLs.                                     │
+│   Hierarchy   No loaded children x [x] load · Links/Worklog/Comments in Context →                                │
 │                                                                                                                  │
 │                                                                                                                  │
 │    Use . for Ticket Actions, a for Claude actions, or tab to move through ticket sections.                       │
