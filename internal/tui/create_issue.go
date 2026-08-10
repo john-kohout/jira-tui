@@ -197,6 +197,7 @@ func (m Model) renderCreateIssue(layout browserLayout) string {
 		}
 		lines = append(lines, m.detailEmptyState("Jira returned 0 creatable "+kind+" for "+displayValue(m.createProjectKey, "this project")+". Press ctrl+d for request diagnostics.", bodyWidth))
 	case m.createIssueType.ID == "":
+		lines = append(lines, m.theme.Muted.Render("Step 1/3 — Choose type  ·  Summary * and Description will be next"), "")
 		if m.claudeCreateTicketDraftEnabled() {
 			lines = append(lines, m.renderCreateModeTabs(bodyWidth), "")
 		}
@@ -229,6 +230,7 @@ func (m Model) renderCreateIssue(layout browserLayout) string {
 		}
 		footer = "j/k select  enter change  esc keep"
 	default:
+		lines = append(lines, m.theme.Muted.Render("Step 2/3 — Fill required  ·  Summary *"), "")
 		if m.createFieldFocus == createTypeFieldIndex {
 			focusLine = len(lines)
 		}

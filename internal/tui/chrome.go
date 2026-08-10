@@ -31,6 +31,9 @@ func (m Model) renderHeader(layout browserLayout) string {
 	if planning := m.planningSprintLabel(); planning != "" {
 		rightParts = append(rightParts, planning)
 	}
+	if m.notificationToastVisible() {
+		rightParts = append(rightParts, m.theme.Selected.Render(m.notificationToast))
+	}
 	rightText := strings.Join(rightParts, "  ")
 	right := m.theme.Muted.Render(rightText)
 	if activity := m.backgroundActivityLabel(); activity != "" {

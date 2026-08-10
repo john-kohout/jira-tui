@@ -398,9 +398,9 @@ func (m Model) queryFooterText() string {
 	}
 	if m.queryMode == queryModeAI {
 		if strings.TrimSpace(m.queryGeneratedJQL) != "" {
-			return "ctrl+s run preview  ctrl+v save view  enter edit preview  tab templates  esc cancel"
+			return "ctrl+s Run JQL (preview)  ctrl+v save view  enter edit  tab templates  esc cancel"
 		}
-		return "ctrl+s generate  tab templates  esc cancel"
+		return "ctrl+s Generate JQL  tab templates  esc cancel"
 	}
 	if m.queryMode == queryModeTemplates {
 		if len(m.queryViewTemplates()) == 0 {
@@ -412,15 +412,15 @@ func (m Model) queryFooterText() string {
 		if len(m.queryHistory) == 0 {
 			return "tab views  esc cancel"
 		}
-		return "j/k select  enter edit  ctrl+s run  s save view  tab views  esc cancel"
+		return "j/k select  enter edit  ctrl+s Run JQL  s save view  tab views  esc cancel"
 	}
 	if m.queryMode == queryModeViews {
 		if len(m.views) == 0 {
 			return "tab direct JQL  esc cancel"
 		}
-		return "j/k select  enter edit  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
+		return "j/k select  enter Open view  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
 	}
-	return "ctrl+s run  ctrl+v save view  tab AI  esc cancel"
+	return "ctrl+s Run JQL  ctrl+v save view  tab AI  esc cancel"
 }
 
 func (m Model) renderQueryHistory(width int) []string {

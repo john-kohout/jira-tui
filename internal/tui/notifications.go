@@ -58,9 +58,21 @@ func (m *Model) recordNotification(event events.Event) {
 		m.notifications = m.notifications[:limit]
 	}
 	m.selectedNotification = 0
+	m.notificationToast = fmt.Sprintf("● %s — ctrl+n", notice.IssueKey)
+	m.notificationToastAt = m.currentTime()
 	if m.notificationConfig.AutoOpenPanel {
 		m.notificationPanelOpen = true
 	}
+}
+
+func (m Model) notificationToastVisible() bool {
+	if strings.TrimSpace(m.notificationToast) == "" {
+		return false
+	}
+	if m.notificationToastAt.IsZero() {
+		return true
+	}
+	return m.currentTime().Sub(m.notificationToastAt) < 3*time.Second
 }
 
 func notificationFromEvent(event events.Event, fallback time.Time) (notification, bool) {

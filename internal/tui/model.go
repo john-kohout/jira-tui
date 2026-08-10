@@ -353,6 +353,8 @@ type uiState struct {
 	notifications               []notification
 	notificationPanelOpen       bool
 	selectedNotification        int
+	notificationToast           string
+	notificationToastAt         time.Time
 }
 
 type aiState struct {
