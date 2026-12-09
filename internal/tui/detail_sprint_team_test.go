@@ -191,6 +191,31 @@ func TestSprintPickerMovesTicketToBacklog(t *testing.T) {
 	}
 }
 
+func TestSprintPickerRefusesSubmitWhileSprintsLoad(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{
+		Sprint:      jira.IssueSprint{ID: 300, Name: "Platform Sprint 24", State: "active"},
+		SprintKnown: true,
+	}, "")
+	model.defaultBoardID = 100
+	model.planningBoardsLoading = true
+	model.sprintFocus = true
+
+	next, cmd := pressEnter(t, model)
+	if cmd != nil || next.sprintSubmitting {
+		t.Fatal("enter while sprints load must not move the ticket out of its active sprint")
+	}
+	if !next.sprintFocus || next.detailNotice != "Sprints are still loading." {
+		t.Fatalf("focus=%v notice=%q, want the picker kept open with a loading notice", next.sprintFocus, next.detailNotice)
+	}
+
+	next.planningBoardsLoading = false
+	next.planningSprintsLoading = true
+	again, cmd := pressEnter(t, next)
+	if cmd != nil || again.sprintSubmitting {
+		t.Fatal("enter while board sprints load must not submit a move")
+	}
+}
+
 func TestSprintPickerSkipsMoveToCurrentSprint(t *testing.T) {
 	model := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "")
 	model.defaultBoardID = 100

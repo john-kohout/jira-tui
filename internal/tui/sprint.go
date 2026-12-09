@@ -140,6 +140,10 @@ func (m Model) submitSelectedSprint() (Model, tea.Cmd) {
 		m.detailNotice = "Select an issue before changing sprint."
 		return m, nil
 	}
+	if m.planningBoardsLoading || m.planningSprintsLoading {
+		m.detailNotice = "Sprints are still loading."
+		return m, nil
+	}
 	choices := m.sprintChoices()
 	if len(choices) == 0 {
 		m.detailNotice = "No sprint selected."
