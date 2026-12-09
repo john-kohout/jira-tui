@@ -48,11 +48,11 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 
 // currentSprintChoiceIndex starts the picker on the ticket's current sprint,
 // or on the backlog when the ticket is in no open sprint. It returns -1 (no
-// selection) when the ticket's sprint is not among the choices.
+// selection) when the ticket's sprint is unknown or not among the choices.
 func (m Model) currentSprintChoiceIndex(choices []sprintChoice) int {
 	current, known := m.selectedIssueSprint()
 	if !known {
-		return 0
+		return -1
 	}
 	for index, choice := range choices {
 		if choice.Backlog && current.ID == 0 {

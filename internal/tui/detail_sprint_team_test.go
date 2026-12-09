@@ -252,6 +252,26 @@ func TestSprintPickerStartsWithoutSelectionWhenCurrentSprintIsNotListed(t *testi
 	}
 }
 
+func TestSprintPickerStartsWithoutSelectionWhenSprintIsUnknown(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: false}, "")
+	model.defaultBoardID = 100
+	model.planningSprintsErr = errors.New("boom")
+	model.planningSprints = map[int][]jira.Sprint{}
+
+	opened, _ := model.startSprintPicker()
+	if !opened.sprintFocus || opened.selectedSprint != -1 {
+		t.Fatalf("focus=%v cursor=%d, want the picker open with no row selected", opened.sprintFocus, opened.selectedSprint)
+	}
+
+	next, cmd := pressEnter(t, opened)
+	if cmd != nil || next.sprintSubmitting {
+		t.Fatal("enter with an unknown sprint and no selection must not move the ticket to the backlog")
+	}
+	if next.detailNotice != "Choose a sprint first." {
+		t.Fatalf("notice = %q", next.detailNotice)
+	}
+}
+
 func TestSprintPickerSkipsMoveToCurrentSprint(t *testing.T) {
 	model := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "")
 	model.defaultBoardID = 100
