@@ -283,10 +283,19 @@ func parseBoardEstimationField(raw json.RawMessage) (EstimationField, bool) {
 		return EstimationField{}, false
 	}
 	id := strings.TrimSpace(estimation.Get("field.fieldId").String())
-	if id == "" {
+	if id == "" || timeTrackingFieldIDs[strings.ToLower(id)] {
 		return EstimationField{}, false
 	}
 	return EstimationField{ID: id, Name: strings.TrimSpace(estimation.Get("field.displayName").String())}, true
+}
+
+var timeTrackingFieldIDs = map[string]bool{
+	"timeoriginalestimate":          true,
+	"timeestimate":                  true,
+	"aggregatetimeoriginalestimate": true,
+	"aggregatetimeestimate":         true,
+	"timespent":                     true,
+	"aggregatetimespent":            true,
 }
 
 var storyPointFieldNames = []string{"story points", "story point estimate"}

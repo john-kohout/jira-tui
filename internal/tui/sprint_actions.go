@@ -157,9 +157,14 @@ func (m Model) beginSprintActionForm(item sprintActionMenuItem) (Model, tea.Cmd)
 		if _, ok := m.nextFutureSprint(item.Sprint.ID); ok {
 			m.sprintActionDestination = worker.SprintMoveToNextSprint
 		}
-		if !m.sprintTotals(item.Sprint.ID).Loaded {
-			return m.startSprintPlanLoad(true)
+		issues := make(map[int][]jira.SprintIssue, len(m.sprintPlanIssues))
+		for id, list := range m.sprintPlanIssues {
+			if id != item.Sprint.ID {
+				issues[id] = list
+			}
 		}
+		m.sprintPlanIssues = issues
+		return m.startSprintPlanLoad(true)
 	case worker.SprintActionStart:
 		start := m.currentTime().Truncate(time.Minute)
 		if item.Sprint.StartDate.After(start) {

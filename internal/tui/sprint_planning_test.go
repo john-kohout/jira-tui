@@ -266,8 +266,41 @@ func TestSprintPlanLoadDiscoversPointsFieldThroughWorker(t *testing.T) {
 	}
 }
 
+// openSprintCloseForm opens the Close action and completes the fresh issue load it starts, so
+// the form reflects what Jira holds now. Read calls are cleared so tests see only writes.
+func openSprintCloseForm(t *testing.T, searcher *fakeIssueSearcher, model Model) Model {
+	t.Helper()
+	next, _ := pressKey(t, model, "S")
+	next, cmd := pressKey(t, next, "enter")
+	if cmd == nil || next.sprintActionStage != sprintActionStageForm || !next.sprintPlanLoading {
+		t.Fatalf("close form should reload sprint issues; stage=%v loading=%v cmd=%v", next.sprintActionStage, next.sprintPlanLoading, cmd)
+	}
+	if next.sprintTotals(300).Loaded {
+		t.Fatal("close form must not use cached issues for the sprint being closed")
+	}
+	if view := next.render(); !strings.Contains(view, "Loading sprint issues") {
+		t.Fatalf("close form should wait for fresh issues:\n%s", view)
+	}
+	if submitted, ok := cmd().(workSubmittedMsg); !ok || submitted.kind != worker.KindGetSprintPlanning {
+		t.Fatalf("submit msg = %#v", submitted)
+	}
+	select {
+	case result := <-next.workers.Results():
+		updated, _ := next.Update(workerResultMsg{result: result})
+		next = updated.(Model)
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for sprint issues")
+	}
+	if !next.sprintTotals(300).Loaded {
+		t.Fatalf("sprint issues did not load; err=%v", next.sprintPlanErr)
+	}
+	searcher.calls = nil
+	return next
+}
+
 func TestSprintCloseMovesIncompleteIssuesToNextSprintOnlyAfterConfirmation(t *testing.T) {
 	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
 	model := newPlanningModel(t, searcher, 0)
 
 	next, cmd := pressKey(t, model, "S")
@@ -278,9 +311,9 @@ func TestSprintCloseMovesIncompleteIssuesToNextSprintOnlyAfterConfirmation(t *te
 		t.Fatalf("menu missing close action:\n%s", view)
 	}
 
-	next, cmd = pressKey(t, next, "enter")
-	if cmd != nil || next.sprintActionStage != sprintActionStageForm || next.sprintActionDestination != worker.SprintMoveToNextSprint {
-		t.Fatalf("close form stage=%v destination=%q cmd=%v", next.sprintActionStage, next.sprintActionDestination, cmd)
+	next = openSprintCloseForm(t, searcher, model)
+	if next.sprintActionDestination != worker.SprintMoveToNextSprint {
+		t.Fatalf("close form destination=%q", next.sprintActionDestination)
 	}
 	view := next.render()
 	for _, want := range []string{"Incomplete: 2 issues (5 pts)", "PROJ-2, PROJ-3", "> Next sprint: Team Alpha - Sprint 2026-10", "Backlog", "1 sub-task follows"} {
@@ -326,10 +359,10 @@ func TestSprintCloseMovesIncompleteIssuesToNextSprintOnlyAfterConfirmation(t *te
 
 func TestSprintCloseCanMoveIncompleteIssuesToBacklog(t *testing.T) {
 	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
 	model := newPlanningModel(t, searcher, 0)
 
-	next, _ := pressKey(t, model, "S")
-	next, _ = pressKey(t, next, "enter")
+	next := openSprintCloseForm(t, searcher, model)
 	next, _ = pressKey(t, next, "j")
 	if next.sprintActionDestination != worker.SprintMoveToBacklog {
 		t.Fatalf("destination = %q", next.sprintActionDestination)
@@ -352,13 +385,34 @@ func TestSprintCloseCanMoveIncompleteIssuesToBacklog(t *testing.T) {
 	}
 }
 
+func TestSprintCloseDoesNotMoveIssuesCompletedAfterPanelLoaded(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	searcher.sprintIssues[300][1].StatusCategory = "done"
+	model := newPlanningModel(t, searcher, 0)
+	if totals := model.sprintTotals(300); !reflect.DeepEqual(totals.IncompleteKeys, []string{"PROJ-2", "PROJ-3"}) {
+		t.Fatalf("panel should start with PROJ-2 cached as incomplete; keys=%#v", totals.IncompleteKeys)
+	}
+
+	next := openSprintCloseForm(t, searcher, model)
+	if view := next.render(); !strings.Contains(view, "Incomplete: 1 issue (2 pts)") || strings.Contains(view, "PROJ-2,") {
+		t.Fatalf("close form should reflect PROJ-2 completed in Jira:\n%s", view)
+	}
+	next, _ = pressKey(t, next, "enter")
+	next = confirmSprintWrite(t, next)
+
+	if searcher.moveSprintID != 301 || !reflect.DeepEqual(searcher.moveIssueKeys, []string{"PROJ-3"}) {
+		t.Fatalf("move = sprint %d keys %#v, want only PROJ-3", searcher.moveSprintID, searcher.moveIssueKeys)
+	}
+}
+
 func TestSprintWritesRequireExplicitConfirmation(t *testing.T) {
 	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
 	model := newPlanningModel(t, searcher, 0)
 
 	// Review then n: back to the form, nothing written.
-	next, _ := pressKey(t, model, "S")
-	next, _ = pressKey(t, next, "enter")
+	next := openSprintCloseForm(t, searcher, model)
 	next, _ = pressKey(t, next, "enter")
 	next, cmd := pressKey(t, next, "n")
 	if cmd != nil || next.sprintActionStage != sprintActionStageForm {

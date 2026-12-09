@@ -28,7 +28,8 @@ site-specific custom field.
   excluded) to the next future sprint or the backlog in batches of 50, then marks the sprint closed.
   If a later step fails, the result reports which issues already moved.
 - The story point field is discovered from the board's estimation configuration, then from the Jira
-  field list by name. It is never hard-coded.
+  field list by name. It is never hard-coded. A board that estimates with time tracking (original
+  or remaining estimate, time spent) is ignored, because those values are seconds, not points.
 - Agile 401/403 responses are wrapped as a sprint permission error so the UI can tell the user they
   need the Manage Sprints permission.
 
@@ -37,7 +38,8 @@ site-specific custom field.
 - Users with several boards must configure the board they plan on before sprint writes appear.
 - A close is several Jira requests, not one atomic operation. Users see partial progress if it fails
   partway.
-- The close moves the incomplete issues listed on the review screen. Issues added to the sprint
-  after the panel last loaded are left to Jira's own close behavior; refresh with `r` before closing
-  if the sprint changed recently.
+- Opening the Close form reloads that sprint's issues from Jira and waits for the fresh load before
+  the review screen can open, so issues completed since the panel loaded are not moved out of the
+  closed sprint. The close moves the incomplete issues listed on the review screen; issues changed
+  in Jira after the form opened are left to Jira's own close behavior.
 - Creating new future sprints is not part of this decision and remains manual in Jira.

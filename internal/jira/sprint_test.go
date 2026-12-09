@@ -132,6 +132,32 @@ func TestGetStoryPointsFieldFallsBackToFieldMetadata(t *testing.T) {
 	}
 }
 
+func TestGetStoryPointsFieldIgnoresTimeTrackingBoardEstimation(t *testing.T) {
+	fake, client := newFakeAgileServer(t)
+	fake.handle(http.MethodGet, "/rest/agile/1.0/board/2905/configuration", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"estimation": map[string]any{
+				"type":  "field",
+				"field": map[string]any{"fieldId": "timeoriginalestimate", "displayName": "Original Time Estimate"},
+			},
+		})
+	})
+	fake.handle(http.MethodGet, "/rest/api/3/field", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		writeJSON(w, http.StatusOK, []map[string]any{
+			{"id": "timeoriginalestimate", "name": "Original estimate", "schema": map[string]any{"type": "number"}},
+			{"id": "customfield_10016", "name": "Story Points", "schema": map[string]any{"type": "number"}},
+		})
+	})
+
+	field, err := client.GetStoryPointsField(context.Background(), 2905)
+	if err != nil {
+		t.Fatalf("GetStoryPointsField() error = %v", err)
+	}
+	if field.ID != "customfield_10016" {
+		t.Fatalf("field = %#v, want story points field instead of time estimate in seconds", field)
+	}
+}
+
 func TestGetStoryPointsFieldReturnsEmptyWhenJiraHasNone(t *testing.T) {
 	fake, client := newFakeAgileServer(t)
 	fake.handle(http.MethodGet, "/rest/api/3/field", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
