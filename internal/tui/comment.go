@@ -415,7 +415,7 @@ func (m Model) updateCommentComposer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "@":
 			m.openMentionPicker()
 			return m, nil
-		case "tab", "ctrl+s":
+		case "tab", submitKey:
 			m.commentDraft = m.commentEditorValue()
 			if strings.TrimSpace(m.commentDraft) == "" {
 				m.detailNotice = "Write a comment before posting."

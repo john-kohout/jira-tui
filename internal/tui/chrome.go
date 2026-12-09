@@ -231,7 +231,7 @@ func (m Model) createFooterBindings() []keyBinding {
 		}
 		if m.createAIGeneratedMode {
 			return append(bindings,
-				keyBinding{Keys: []string{"ctrl+s"}, Label: "generate", Description: "Ask Claude to generate a local ticket draft.", Group: "Create", Footer: true},
+				keyBinding{Keys: []string{submitKey}, Label: "generate", Description: "Ask Claude to generate a local ticket draft.", Group: "Create", Footer: true},
 			)
 		}
 		return append(bindings,
@@ -243,7 +243,7 @@ func (m Model) createFooterBindings() []keyBinding {
 	default:
 		return append(bindings,
 			keyBinding{Keys: []string{"tab"}, Label: "field", Description: "Move between Summary and Description.", Group: "Create", Footer: true},
-			keyBinding{Keys: []string{"ctrl+s"}, Label: "submit", Description: "Create the ticket.", Group: "Create", Footer: true},
+			keyBinding{Keys: []string{submitKey}, Label: "submit", Description: "Create the ticket.", Group: "Create", Footer: true},
 		)
 	}
 }

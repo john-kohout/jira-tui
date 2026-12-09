@@ -114,9 +114,9 @@ plaintext `api_token` values still load and are migrated the next time `jira con
 The config editor also includes saved views, profiles, runtime settings, Agile board selection for
 Sprint Actions, appearance skins,
 appearance colors, display symbol mode, persistent notifications, optional system notifications,
-and the default Git branch template used by Start Work. Built-in skins are `default`, `focus`,
-`ops`, and `high-contrast`; each skin carries matching colors, status/priority emphasis, and issue
-icons. `display.symbol_mode` can still override the skin icon style.
+the default Git branch template used by Start Work, and the submit key. Built-in skins are
+`default`, `focus`, `ops`, and `high-contrast`; each skin carries matching colors, status/priority
+emphasis, and issue icons. `display.symbol_mode` can still override the skin icon style.
 
 ## Recommended Terminal Setup
 

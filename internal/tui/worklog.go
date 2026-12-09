@@ -224,7 +224,7 @@ func (m Model) renderWorklogDialog(width int) string {
 	if m.worklogEditing {
 		title = "Edit Worklog"
 	}
-	return m.renderDetailDialog(width, title, selected.Key, strings.Join(lines, "\n"), "ctrl+s save  tab field  esc cancel")
+	return m.renderDetailDialog(width, title, selected.Key, strings.Join(lines, "\n"), submitKey+" save  tab field  esc cancel")
 }
 
 func (m Model) updateWorklogEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
@@ -239,7 +239,7 @@ func (m Model) updateWorklogEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.worklogFieldFocus = 0
 		}
 		return m, nil
-	case "ctrl+s":
+	case submitKey:
 		return m.submitWorklog()
 	}
 	if m.worklogFieldFocus == 0 {
@@ -462,7 +462,7 @@ func worklogBindings() []keyBinding {
 		{Keys: []string{"e"}, Label: "edit-row", Description: "Edit the selected Jira worklog.", Group: "Worklog"},
 		{Keys: []string{"d"}, Label: "delete-row", Description: "Delete the selected Jira worklog after confirmation.", Group: "Worklog"},
 		{Keys: []string{"tab"}, Label: "field", Description: "Switch between duration and note.", Group: "Worklog", Footer: true},
-		{Keys: []string{"ctrl+s"}, Label: "save", Description: "Log work through Jira.", Group: "Worklog", Footer: true},
+		{Keys: []string{submitKey}, Label: "save", Description: "Log work through Jira.", Group: "Worklog", Footer: true},
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Cancel work logging.", Group: "Worklog", Footer: true},
 	}
 }

@@ -98,6 +98,7 @@ func runAppWithConfig(cfg config.Config, cfgPath string) error {
 	eventStream := events.NewStream()
 	defer eventStream.Close()
 	client := jira.NewClient(cfg)
+	jiratui.SetSubmitKey(cfg.Keys.Submit)
 	options := []jiratui.Option{
 		jiratui.WithViews(cfg.Views, cfg.ActiveView),
 		jiratui.WithRefreshInterval(cfg.RefreshInterval),

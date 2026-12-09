@@ -262,6 +262,9 @@ allow_jira_writes = false
 allow_git_writes = false
 allow_github_writes = false
 allow_code_edits = false
+
+[keys]
+submit = "ctrl+s"
 ```
 
 If required config is missing or invalid at startup, the app launches the config editor before

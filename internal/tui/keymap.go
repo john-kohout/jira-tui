@@ -4,7 +4,18 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
+	"github.com/jcharette/jira-tui/internal/config"
 )
+
+// submitKey submits, saves, or runs the focused form. It is read from
+// [keys] submit once at startup through SetSubmitKey.
+var submitKey = config.DefaultSubmitKey
+
+// SetSubmitKey sets the submit key from config. Call it once before the
+// program starts.
+func SetSubmitKey(key string) {
+	submitKey = key
+}
 
 type keyContext string
 
@@ -272,7 +283,7 @@ func queryBindings() []keyBinding {
 		{Keys: []string{"enter"}, Label: "review", Description: "Copy a generated or recent query into direct JQL for review.", Group: "Query"},
 		{Keys: []string{"s", "ctrl+v"}, FooterKey: "s/ctrl+v", Label: "save view", Description: "Save the current query, generated preview, recent query, or template as a named saved view.", Group: "Query"},
 		{Keys: []string{"r", "d", "i", "J", "K"}, FooterKey: "r/d/i/J/K", Label: "manage", Description: "Rename, delete, toggle child loading, or reorder saved views in Views mode.", Group: "Query"},
-		{Keys: []string{"ctrl+s"}, Label: "run", Description: "Run direct JQL, generate AI JQL, or run the selected recent query.", Group: "Query", Footer: true},
+		{Keys: []string{submitKey}, Label: "run", Description: "Run direct JQL, generate AI JQL, or run the selected recent query.", Group: "Query", Footer: true},
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Close query input without changing the active query.", Group: "Query", Footer: true},
 	}
 }
@@ -427,7 +438,7 @@ func commentBindings() []keyBinding {
 		{Keys: []string{"ctrl+l"}, Label: "bullet", Description: "Insert a bullet list marker.", Group: "Formatting"},
 		{Keys: []string{"ctrl+r"}, Label: "refine", Description: "Refine the local comment draft with Claude before review.", Group: "Comments", Footer: true},
 		{Keys: []string{"@"}, Label: "mention", Description: "Open Jira user search and insert a selected user mention.", Group: "Editing", Footer: true},
-		{Keys: []string{"tab", "ctrl+s"}, FooterKey: "tab/ctrl+s", Label: "review", Description: "Review the draft before posting.", Group: "Comments", Footer: true},
+		{Keys: []string{"tab", submitKey}, FooterKey: "tab/" + submitKey, Label: "review", Description: "Review the draft before posting.", Group: "Comments", Footer: true},
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Cancel the comment draft.", Group: "Comments", Footer: true},
 	}
 }
@@ -480,7 +491,7 @@ func bugReportBindings() []keyBinding {
 		{Keys: []string{"tab", "up", "down"}, FooterKey: "tab", Label: "field", Description: "Move between bug report fields.", Group: "Report", Footer: true},
 		{Keys: []string{"space"}, Label: "diagnostics", Description: "Toggle sanitized Diagnostics excerpt when the checkbox is focused.", Group: "Report", Footer: true},
 		{Keys: []string{"ctrl+r"}, Label: "polish", Description: "Polish the local bug report draft with Claude.", Group: "Report", Footer: true},
-		{Keys: []string{"ctrl+s"}, Label: "open", Description: "Open the prefilled GitHub issue composer.", Group: "Report", Footer: true},
+		{Keys: []string{submitKey}, Label: "open", Description: "Open the prefilled GitHub issue composer.", Group: "Report", Footer: true},
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Close bug reporting without opening GitHub.", Group: "Report", Footer: true},
 	}
 }
@@ -490,6 +501,6 @@ func createBindings() []keyBinding {
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Cancel ticket creation.", Group: "Create", Footer: true},
 		{Keys: []string{"up", "down", "j", "k"}, FooterKey: "j/k", Label: "type", Description: "Select an issue type while choosing ticket type.", Group: "Create", Footer: true},
 		{Keys: []string{"tab"}, Label: "field", Description: "Move between Summary and Description.", Group: "Create", Footer: true},
-		{Keys: []string{"ctrl+s"}, Label: "submit", Description: "Create the ticket.", Group: "Create", Footer: true},
+		{Keys: []string{submitKey}, Label: "submit", Description: "Create the ticket.", Group: "Create", Footer: true},
 	}
 }

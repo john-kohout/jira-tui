@@ -57,6 +57,7 @@ type Config struct {
 	Git                Git
 	Claude             Claude
 	Notifications      Notifications
+	Keys               Keys
 }
 
 type Profile struct {
@@ -193,6 +194,7 @@ func Defaults() Config {
 			},
 		},
 		Notifications: DefaultNotifications(),
+		Keys:          DefaultKeys(),
 	}
 }
 
@@ -455,6 +457,9 @@ func SaveWithSecretStore(path string, cfg Config, store secretstore.Store) error
 			KeepPanelOpenUntilCleared: boolPtr(cfg.Notifications.KeepPanelOpenUntilCleared),
 			MaxItems:                  cfg.Notifications.MaxItems,
 		},
+		Keys: keysConfig{
+			Submit: cfg.Keys.Submit,
+		},
 	}
 
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -592,6 +597,9 @@ func Validate(cfg Config) error {
 	if cfg.Notifications.MaxItems <= 0 {
 		problems = append(problems, "notifications max_items must be greater than zero")
 	}
+	if err := ValidateSubmitKey(cfg.Keys.Submit); err != nil {
+		problems = append(problems, err.Error())
+	}
 	if len(problems) > 0 {
 		return ValidationError{Problems: problems}
 	}
@@ -610,6 +618,7 @@ type fileConfig struct {
 	Git           gitConfig                `toml:"git"`
 	Claude        claudeConfig             `toml:"claude"`
 	Notifications notificationsConfig      `toml:"notifications"`
+	Keys          keysConfig               `toml:"keys"`
 }
 
 type profileConfig struct {
@@ -835,6 +844,7 @@ func applyFile(cfg *Config, fileCfg fileConfig, requestedProfile string, store s
 	cfg.Claude.Gates.AllowGitHubWrites = fileCfg.Claude.Gates.AllowGitHubWrites
 	cfg.Claude.Gates.AllowCodeEdits = fileCfg.Claude.Gates.AllowCodeEdits
 	applyNotifications(&cfg.Notifications, fileCfg.Notifications)
+	applyKeys(&cfg.Keys, fileCfg.Keys)
 	return nil
 }
 

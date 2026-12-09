@@ -12,6 +12,7 @@ Press `?` in the app for context-aware help. This page explains the main keys by
 | `ctrl+d` | Open Diagnostics |
 | `ctrl+n` | Open Notifications |
 | `B` | Open bug report composer |
+| `ctrl+s` | Submit; rebind with `[keys] submit` in `jira config` |
 
 In the bug report composer, use `ctrl+r` to polish the local draft with Claude when enabled,
 `ctrl+s` to open GitHub, `space` to toggle Diagnostics when focused, and `esc` to cancel.

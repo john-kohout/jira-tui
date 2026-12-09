@@ -73,6 +73,7 @@ const (
 	sectionGit
 	sectionClaude
 	sectionNotifications
+	sectionKeys
 	sectionTest
 	sectionSave
 	sectionQuit
@@ -88,6 +89,7 @@ var sectionLabels = []string{
 	"Git",
 	"Claude",
 	"Notifications",
+	"Keys",
 	"Test Connection",
 	"Save and Exit",
 	"Quit Without Saving",
@@ -152,6 +154,7 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionNotifications, label: "Auto Open Panel", value: strconv.FormatBool(cfg.Notifications.AutoOpenPanel), boolean: true},
 			{section: sectionNotifications, label: "Keep Panel Open", value: strconv.FormatBool(cfg.Notifications.KeepPanelOpenUntilCleared), boolean: true, help: "Keeps the notification center visible until notifications are cleared."},
 			{section: sectionNotifications, label: "Max Items", value: strconv.Itoa(cfg.Notifications.MaxItems)},
+			{section: sectionKeys, label: "Submit Key", value: cfg.Keys.Submit, help: "Key that submits forms and dialogs. Default ctrl+s."},
 		},
 		problems: problems,
 		theme:    ui.NewTheme(cfg.Theme),
@@ -913,6 +916,8 @@ func (m Model) configFromFields() (config.Config, error) {
 				return config.Config{}, config.ValidationError{Problems: []string{"notification max items must be an integer"}}
 			}
 			cfg.Notifications.MaxItems = parsed
+		case "Submit Key":
+			cfg.Keys.Submit = value
 		}
 	}
 	if cfg.DefaultJQL == "" || cfg.DefaultJQL == config.Defaults().DefaultJQL {

@@ -4,6 +4,8 @@ All notable changes to this project should be recorded here.
 
 ## Unreleased
 
+- Added `[keys] submit` to rebind the `ctrl+s` submit key.
+
 - Added a local AI provider selector so enabled draft/review workflows can run through either the
   existing Claude CLI path or `codex exec` in read-only mode.
 
