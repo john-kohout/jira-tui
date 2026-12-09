@@ -96,6 +96,8 @@ func TestValidateSubmitKey(t *testing.T) {
 		"ctrl+v":     "already bound",
 		"ctrl+k":     "already bound",
 		"alt+b":      "already bound",
+		"ctrl+left":  "already bound",
+		"ctrl+right": "already bound",
 	}
 	for input, want := range invalid {
 		err := ValidateSubmitKey(input)

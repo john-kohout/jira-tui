@@ -55,6 +55,8 @@ var reservedKeys = map[string]bool{
 	"ctrl+[":        true,
 	"ctrl+home":     true,
 	"ctrl+end":      true,
+	"ctrl+left":     true,
+	"ctrl+right":    true,
 	"alt+b":         true,
 	"alt+c":         true,
 	"alt+d":         true,
