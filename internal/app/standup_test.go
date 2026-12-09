@@ -14,8 +14,8 @@ func TestRootCommandExposesStandup(t *testing.T) {
 	if cmd.Name() != "standup" || len(args) != 0 {
 		t.Fatalf("found %q with args %v", cmd.Name(), args)
 	}
-	if !strings.Contains(cmd.Short, "standup") || !strings.Contains(cmd.Long, "esc") {
-		t.Fatalf("standup help = %q / %q", cmd.Short, cmd.Long)
+	if !strings.Contains(cmd.Short, "standup") {
+		t.Fatalf("standup help = %q", cmd.Short)
 	}
 	if err := cmd.Args(cmd, []string{"extra"}); err == nil {
 		t.Fatal("standup should reject positional arguments")

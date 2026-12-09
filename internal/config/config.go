@@ -64,9 +64,8 @@ type Config struct {
 
 // Standup configures the built-in standup screen.
 type Standup struct {
-	// StaleDays is how many weekdays an in-progress ticket may sit after its
-	// last Jira update (its last field change, if that update was a Rank
-	// reorder) before standup flags it stale.
+	// StaleDays is how many weekdays without non-Rank Jira activity flag an
+	// in-progress ticket stale.
 	StaleDays int
 }
 

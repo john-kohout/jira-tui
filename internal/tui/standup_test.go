@@ -69,7 +69,7 @@ func openLoadedStandup(t *testing.T, model Model) Model {
 		t.Fatalf("S should open standup and start loading: open=%v loading=%v cmd=%v", next.standupOpen, next.standupLoading, cmd != nil)
 	}
 	view := next.render()
-	if !model.standupLoaded && !strings.Contains(view, "Loading the active sprint") {
+	if !model.standupLoaded && !strings.Contains(view, "Loading standup") {
 		t.Fatal("standup should show a loading state before Jira first answers")
 	}
 	if model.standupLoaded && !strings.Contains(view, "refreshing") {
@@ -218,7 +218,7 @@ func TestStandupOnStartOpensStandupBeforeFirstLoad(t *testing.T) {
 		t.Fatalf("standup on start: open=%v loading=%v standupReq=%d searchReq=%d", model.standupOpen, model.standupLoading, model.activeStandupReqID, model.activeRequestID)
 	}
 	view := model.render()
-	if !strings.Contains(view, "Loading the active sprint") || !strings.Contains(view, "No board configured") {
+	if !strings.Contains(view, "Loading standup") || !strings.Contains(view, "No board configured") {
 		t.Fatalf("startup standup view:\n%s", view)
 	}
 }

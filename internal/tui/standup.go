@@ -34,9 +34,8 @@ type standupState struct {
 	standupAppendedKey    string
 }
 
-// WithStandupStaleDays sets how many weekdays an in-progress ticket can sit
-// after its last Jira update (its last field change, if that update was a
-// Rank reorder) before the standup screen flags it stale.
+// WithStandupStaleDays sets how many weekdays without non-Rank Jira activity
+// flag an in-progress ticket stale.
 func WithStandupStaleDays(days int) Option {
 	return func(m *Model) {
 		if days > 0 {
@@ -219,7 +218,7 @@ func (m Model) renderStandup(layout browserLayout) string {
 	switch {
 	case m.standupLoading && !m.standupLoaded:
 		b.WriteString("\n")
-		b.WriteString(m.theme.Muted.Render("Loading the active sprint and recent changes..."))
+		b.WriteString(m.theme.Muted.Render("Loading standup..."))
 		return m.theme.ActivePane.Width(width).Render(b.String())
 	case m.standupErr != nil && !m.standupLoaded:
 		b.WriteString("\n")
@@ -272,10 +271,10 @@ func (m Model) standupScopeLabel() string {
 func (m Model) standupNotices() []string {
 	var notices []string
 	if m.defaultBoardID <= 0 {
-		notices = append(notices, "No board configured (queries.default_board_id): showing all open sprints in the project.")
+		notices = append(notices, "No board configured: showing all open project sprints.")
 	}
 	if !m.standupTeamConfigured() {
-		notices = append(notices, "No team configured (queries.default_team_id): showing the whole sprint.")
+		notices = append(notices, "No team configured: showing the whole sprint.")
 	}
 	return notices
 }

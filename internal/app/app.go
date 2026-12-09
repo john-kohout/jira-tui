@@ -55,12 +55,8 @@ func NewRootCommand() *cobra.Command {
 func newStandupCommand(profile *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "standup",
-		Short: "Open the team standup view for the active sprint",
-		Long: "Open Jira TUI on the read-only standup screen: tickets in the configured board's active sprint\n" +
-			"(limited to queries.default_team_id when a team is configured), grouped by assignee, showing what moved\n" +
-			"since the same time on the previous weekday plus in-progress work, with blocked and stale tickets flagged.\n" +
-			"Press esc to continue to the issue list.",
-		Args: cobra.NoArgs,
+		Short: "Open the team standup",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runApp(*profile, jiratui.WithStandupOnStart())
 		},
