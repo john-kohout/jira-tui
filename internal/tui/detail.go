@@ -731,6 +731,7 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.focusedDetailTargetID() == "priority"),
 		m.detailMetaPart("Updated", updated),
 	}
+	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail)...)
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
 		parts = append(parts, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
@@ -761,6 +762,7 @@ func (m Model) renderDetailControlStrip(width int) string {
 	if hasDetail {
 		secondary = append(secondary, m.detailMetaPart("Updated", formatTime(detail.Updated)))
 	}
+	secondary = append(secondary, m.detailSprintTeamParts(detail, hasDetail)...)
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
 		secondary = append(secondary, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
@@ -795,6 +797,48 @@ func (m Model) renderDetailControlStrip(width int) string {
 		return firstLine
 	}
 	return firstLine + "\n" + secondLine
+}
+
+// detailSprintTeamParts renders the read-only Sprint and Team header parts.
+// Sprint shows once the Sprint field was fetched with the ticket; Team shows
+// only when a default team field is configured.
+func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool) []string {
+	if !hasDetail {
+		return nil
+	}
+	var parts []string
+	if detail.SprintKnown {
+		parts = append(parts, m.detailMetaPart("Sprint", detailSprintLabel(detail.Sprint)))
+	}
+	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
+		parts = append(parts, m.detailMetaPart("Team", m.detailTeamLabel(detail)))
+	}
+	return parts
+}
+
+func detailSprintLabel(sprint jira.IssueSprint) string {
+	name := strings.TrimSpace(sprint.Name)
+	if name == "" {
+		return "None"
+	}
+	if strings.EqualFold(sprint.State, "closed") {
+		return name + " (closed)"
+	}
+	return name
+}
+
+func (m Model) detailTeamLabel(detail jira.IssueDetail) string {
+	if name := strings.TrimSpace(detail.TeamName); name != "" {
+		return name
+	}
+	teamID := strings.TrimSpace(detail.TeamID)
+	if teamID == "" {
+		return "None"
+	}
+	if teamID == strings.TrimSpace(m.defaultTeamID) && strings.TrimSpace(m.defaultTeamName) != "" {
+		return strings.TrimSpace(m.defaultTeamName)
+	}
+	return teamID
 }
 
 func (m Model) detailMetaPart(label string, value string) string {

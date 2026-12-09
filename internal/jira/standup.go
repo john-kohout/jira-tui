@@ -78,6 +78,9 @@ type jiraFieldResponse struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Custom bool   `json:"custom"`
+	Schema struct {
+		Custom string `json:"custom"`
+	} `json:"schema"`
 }
 
 type changelogPageResponse struct {
@@ -212,24 +215,55 @@ func (c *Client) GetBoardColumns(ctx context.Context, boardID int) ([]BoardColum
 // metadata instead of assuming one site's customfield ID. An empty ID with a
 // nil error means the site has no Flagged field.
 func (c *Client) flaggedFieldID(ctx context.Context) (string, error) {
+	if err := c.loadFieldIDs(ctx); err != nil {
+		return "", err
+	}
 	c.fieldMu.Lock()
 	defer c.fieldMu.Unlock()
-	if c.flaggedFieldKnown {
-		return c.flaggedField, nil
+	return c.flaggedField, nil
+}
+
+// sprintFieldID finds Jira Software's Sprint custom field from field metadata
+// (schema custom type gh-sprint) instead of assuming one site's customfield
+// ID. An empty ID with a nil error means the site has no Sprint field.
+func (c *Client) sprintFieldID(ctx context.Context) (string, error) {
+	if err := c.loadFieldIDs(ctx); err != nil {
+		return "", err
+	}
+	c.fieldMu.Lock()
+	defer c.fieldMu.Unlock()
+	return c.sprintField, nil
+}
+
+// loadFieldIDs reads the site's field list once per client and caches the
+// custom field IDs the TUI needs. A failed load is not cached, so the next
+// caller retries.
+func (c *Client) loadFieldIDs(ctx context.Context) error {
+	c.fieldMu.Lock()
+	defer c.fieldMu.Unlock()
+	if c.fieldIDsKnown {
+		return nil
 	}
 	var fields []jiraFieldResponse
 	if _, err := c.restCallWithRetry(ctx, http.MethodGet, "rest/api/3/field", "", nil, &fields); err != nil {
-		return "", fmt.Errorf("load jira fields: %w", err)
+		return fmt.Errorf("load jira fields: %w", err)
 	}
 	c.flaggedField = ""
+	c.sprintField = ""
 	for _, field := range fields {
-		if field.Custom && strings.EqualFold(strings.TrimSpace(field.Name), "Flagged") {
-			c.flaggedField = strings.TrimSpace(field.ID)
-			break
+		if !field.Custom {
+			continue
+		}
+		id := strings.TrimSpace(field.ID)
+		if c.flaggedField == "" && strings.EqualFold(strings.TrimSpace(field.Name), "Flagged") {
+			c.flaggedField = id
+		}
+		if c.sprintField == "" && strings.Contains(field.Schema.Custom, "gh-sprint") {
+			c.sprintField = id
 		}
 	}
-	c.flaggedFieldKnown = true
-	return c.flaggedField, nil
+	c.fieldIDsKnown = true
+	return nil
 }
 
 func (c *Client) changelogTail(ctx context.Context, key string) ([]ChangeHistory, error) {

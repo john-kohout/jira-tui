@@ -39,9 +39,10 @@ type Client struct {
 	requestTimeout time.Duration
 	teamFieldID    string
 
-	fieldMu           sync.Mutex
-	flaggedField      string
-	flaggedFieldKnown bool
+	fieldMu       sync.Mutex
+	flaggedField  string
+	sprintField   string
+	fieldIDsKnown bool
 }
 
 type issueSearchService interface {
@@ -190,8 +191,21 @@ type IssueDetail struct {
 	OriginalEstimate  string
 	RemainingEstimate string
 	IssueLinks        []IssueLink
-	Created           time.Time
-	Updated           time.Time
+	// Sprint is the ticket's current sprint: an active or future sprint when
+	// it has one, otherwise its most recent closed sprint. SprintKnown is false
+	// when the site's Sprint field could not be resolved or was not fetched.
+	Sprint      IssueSprint
+	SprintKnown bool
+	Created     time.Time
+	Updated     time.Time
+}
+
+// IssueSprint is the sprint shown for one ticket. A zero value with
+// SprintKnown set means the ticket is in no sprint.
+type IssueSprint struct {
+	ID    int
+	Name  string
+	State string
 }
 
 type Comment struct {
@@ -656,11 +670,24 @@ func (c *Client) GetIssue(ctx context.Context, key string) (IssueDetail, error) 
 
 	fields := c.issueDetailFields()
 	if c.rest != nil {
+		// The Sprint field ID is resolved once per client from field metadata;
+		// a failed lookup only hides the sprint instead of failing the ticket.
+		sprintFieldID, sprintErr := c.sprintFieldID(ctx)
+		if sprintErr == nil && sprintFieldID != "" {
+			fields = append(fields, sprintFieldID)
+		}
 		response, err := c.getIssueDetailREST(ctx, key, fields)
 		if err != nil {
 			return IssueDetail{}, err
 		}
-		return c.parseIssueDetail(&response.IssueScheme, response.RawFields), nil
+		detail := c.parseIssueDetail(&response.IssueScheme, response.RawFields)
+		if sprintErr == nil {
+			detail.SprintKnown = true
+			if sprintFieldID != "" {
+				detail.Sprint = parseIssueSprint(response.RawFields[sprintFieldID])
+			}
+		}
+		return detail, nil
 	}
 	raw, _, err := c.issue.Get(ctx, key, fields, nil)
 	if err != nil {
@@ -2031,10 +2058,13 @@ func parseTeam(raw json.RawMessage) (string, string) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", ""
 	}
+	// Atlassian Team fields carry id/name (or title); single-select option
+	// fields such as an "Assigned Team" list carry id/value.
 	var payload struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
 		Title string `json:"title"`
+		Value string `json:"value"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return "", ""
@@ -2043,7 +2073,85 @@ func parseTeam(raw json.RawMessage) (string, string) {
 	if name == "" {
 		name = strings.TrimSpace(payload.Title)
 	}
+	if name == "" {
+		name = strings.TrimSpace(payload.Value)
+	}
 	return strings.TrimSpace(payload.ID), name
+}
+
+// parseIssueSprint picks the sprint to show from a ticket's Sprint field: the
+// active sprint, else the earliest future sprint, else the most recently
+// closed one. Jira lists sprints oldest first, so ties keep the later entry.
+func parseIssueSprint(raw json.RawMessage) IssueSprint {
+	if len(raw) == 0 || string(raw) == "null" {
+		return IssueSprint{}
+	}
+	var payload []struct {
+		ID           int    `json:"id"`
+		Name         string `json:"name"`
+		State        string `json:"state"`
+		StartDate    string `json:"startDate"`
+		EndDate      string `json:"endDate"`
+		CompleteDate string `json:"completeDate"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return IssueSprint{}
+	}
+	rank := func(state string) int {
+		switch strings.ToLower(strings.TrimSpace(state)) {
+		case "active":
+			return 3
+		case "future":
+			return 2
+		case "closed":
+			return 1
+		default:
+			return 0
+		}
+	}
+	best := -1
+	for index, sprint := range payload {
+		if strings.TrimSpace(sprint.Name) == "" {
+			continue
+		}
+		if best < 0 {
+			best = index
+			continue
+		}
+		current := payload[best]
+		currentRank, candidateRank := rank(current.State), rank(sprint.State)
+		switch {
+		case candidateRank > currentRank:
+			best = index
+		case candidateRank < currentRank:
+		case candidateRank == 2:
+			// Earliest future sprint: the next one the ticket will be worked in.
+			if sprint.StartDate != "" && (current.StartDate == "" || sprint.StartDate < current.StartDate) {
+				best = index
+			}
+		default:
+			// Latest closed (or unknown-state) sprint wins.
+			if sprintFinished(sprint.CompleteDate, sprint.EndDate) >= sprintFinished(current.CompleteDate, current.EndDate) {
+				best = index
+			}
+		}
+	}
+	if best < 0 {
+		return IssueSprint{}
+	}
+	chosen := payload[best]
+	return IssueSprint{
+		ID:    chosen.ID,
+		Name:  strings.TrimSpace(chosen.Name),
+		State: strings.ToLower(strings.TrimSpace(chosen.State)),
+	}
+}
+
+func sprintFinished(completeDate string, endDate string) string {
+	if strings.TrimSpace(completeDate) != "" {
+		return strings.TrimSpace(completeDate)
+	}
+	return strings.TrimSpace(endDate)
 }
 
 func parseTimeTracking(raw json.RawMessage) (string, string) {

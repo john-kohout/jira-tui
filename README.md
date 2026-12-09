@@ -19,7 +19,8 @@ data loads.
   navigated without changing the saved view.
 - **Focused ticket detail:** tickets open into a compact Overview with comments, hierarchy, links,
   summary, status, assignee, priority, and actions organized around the work you are likely to do
-  next.
+  next. The header also shows the ticket's sprint and, when `queries.default_team_field_id` is set,
+  its team.
 - **Real Jira edits:** create tickets and subtasks, edit summary/priority/assignee/labels/components,
   apply status transitions with required fields, add/edit comments, create/remove issue links,
   add tickets to active/future sprints, and add/edit/delete worklogs through worker-backed Jira
