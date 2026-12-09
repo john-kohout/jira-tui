@@ -345,7 +345,7 @@ func (m Model) renderSprintPlanRows(width int) []string {
 			fieldLabel = displayValue(m.sprintPlanPointsField.Name, m.sprintPlanPointsField.ID)
 		}
 	}
-	help := "< > sprint  S sprint actions"
+	help := "< > sprint  A sprint actions"
 	if m.defaultBoardID <= 0 {
 		help = "< > sprint  set Default Board ID for sprint actions"
 	}

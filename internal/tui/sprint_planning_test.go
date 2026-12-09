@@ -217,6 +217,10 @@ func TestPlanningLayoutCyclesPlannedSprintAndAdvertisesSprintKeys(t *testing.T) 
 		t.Fatalf("planning footer missing sprint keys:\n%s", footer)
 	}
 
+	if panel := model.renderIssueWorkspace(model.browserLayout(model.width)); !strings.Contains(panel, "A sprint actions") || strings.Contains(panel, "S sprint actions") {
+		t.Fatalf("planning panel should advertise A for sprint actions:\n%s", panel)
+	}
+
 	next, _ := pressKey(t, model, ">")
 
 	if planned, _ := next.plannedSprint(); planned.ID != 300 {
