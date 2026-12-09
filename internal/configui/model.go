@@ -154,7 +154,7 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionNotifications, label: "Auto Open Panel", value: strconv.FormatBool(cfg.Notifications.AutoOpenPanel), boolean: true},
 			{section: sectionNotifications, label: "Keep Panel Open", value: strconv.FormatBool(cfg.Notifications.KeepPanelOpenUntilCleared), boolean: true, help: "Keeps the notification center visible until notifications are cleared."},
 			{section: sectionNotifications, label: "Max Items", value: strconv.Itoa(cfg.Notifications.MaxItems)},
-			{section: sectionKeys, label: "Submit Key", value: submitKeyOrDefault(cfg.Keys.Submit), help: "Runs a query, creates a ticket, saves a worklog, applies a Ticket Assist draft, and opens a bug report. Default ctrl+s. Change it when a terminal multiplexer such as tmux, screen, or herdr uses ctrl+s as its prefix. Use a ctrl, alt, or function key that jira-tui does not already bind, for example ctrl+o, alt+s, or f2."},
+			{section: sectionKeys, label: "Submit Key", value: submitKeyOrDefault(cfg.Keys.Submit), help: "Key that submits forms and dialogs. Default ctrl+s."},
 		},
 		problems: problems,
 		theme:    ui.NewTheme(cfg.Theme),

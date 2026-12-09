@@ -28,51 +28,51 @@ func DefaultKeys() Keys {
 // it embeds) already uses on a screen where the submit key is active. The
 // configured submit key replaces ctrl+s across the whole TUI, so it must not
 // take over any of these.
-var reservedKeys = map[string]string{
-	"ctrl+@":        "select text",
-	"ctrl+a":        "line start",
-	"ctrl+b":        "bold / page up / cursor left",
-	"ctrl+c":        "quit / post comment",
-	"ctrl+d":        "diagnostics / delete forward",
-	"ctrl+e":        "italic / line end",
-	"ctrl+f":        "page down / cursor right",
-	"ctrl+g":        "inline code",
-	"ctrl+h":        "delete backward",
-	"ctrl+i":        "tab",
-	"ctrl+j":        "newline",
-	"ctrl+k":        "delete to line end",
-	"ctrl+l":        "bullet",
-	"ctrl+m":        "enter",
-	"ctrl+n":        "notifications / next line",
-	"ctrl+p":        "previous line",
-	"ctrl+r":        "refine with Claude",
-	"ctrl+space":    "select text",
-	"ctrl+t":        "transpose characters",
-	"ctrl+u":        "delete to line start",
-	"ctrl+v":        "paste / save view",
-	"ctrl+w":        "delete word backward",
-	"ctrl+x":        "clear notifications",
-	"ctrl+y":        "copy",
-	"ctrl+[":        "escape",
-	"ctrl+home":     "input start",
-	"ctrl+end":      "input end",
-	"alt+b":         "word backward",
-	"alt+c":         "capitalize word",
-	"alt+d":         "delete word forward",
-	"alt+f":         "word forward",
-	"alt+l":         "lowercase word",
-	"alt+u":         "uppercase word",
-	"alt+<":         "input start",
-	"alt+>":         "input end",
-	"alt+left":      "word backward",
-	"alt+right":     "word forward",
-	"alt+backspace": "delete word backward",
-	"alt+delete":    "delete word forward",
-	"shift+tab":     "previous field",
-	"shift+left":    "select text",
-	"shift+right":   "select text",
-	"shift+up":      "select text",
-	"shift+down":    "select text",
+var reservedKeys = map[string]bool{
+	"ctrl+@":        true,
+	"ctrl+a":        true,
+	"ctrl+b":        true,
+	"ctrl+c":        true,
+	"ctrl+d":        true,
+	"ctrl+e":        true,
+	"ctrl+f":        true,
+	"ctrl+g":        true,
+	"ctrl+h":        true,
+	"ctrl+i":        true,
+	"ctrl+j":        true,
+	"ctrl+k":        true,
+	"ctrl+l":        true,
+	"ctrl+m":        true,
+	"ctrl+n":        true,
+	"ctrl+p":        true,
+	"ctrl+r":        true,
+	"ctrl+space":    true,
+	"ctrl+t":        true,
+	"ctrl+u":        true,
+	"ctrl+v":        true,
+	"ctrl+w":        true,
+	"ctrl+x":        true,
+	"ctrl+y":        true,
+	"ctrl+[":        true,
+	"ctrl+home":     true,
+	"ctrl+end":      true,
+	"alt+b":         true,
+	"alt+c":         true,
+	"alt+d":         true,
+	"alt+f":         true,
+	"alt+l":         true,
+	"alt+u":         true,
+	"alt+<":         true,
+	"alt+>":         true,
+	"alt+left":      true,
+	"alt+right":     true,
+	"alt+backspace": true,
+	"alt+delete":    true,
+	"shift+tab":     true,
+	"shift+left":    true,
+	"shift+right":   true,
+	"shift+up":      true,
+	"shift+down":    true,
 }
 
 var namedKeys = map[string]bool{
@@ -88,7 +88,7 @@ var modifierOrder = []string{"ctrl", "alt", "shift"}
 func NormalizeKey(value string) (string, error) {
 	value = strings.ToLower(strings.TrimSpace(value))
 	if value == "" {
-		return "", fmt.Errorf("key is empty")
+		return "", fmt.Errorf("key is required")
 	}
 	var parts []string
 	if head, ok := strings.CutSuffix(value, "++"); ok {
@@ -102,15 +102,15 @@ func NormalizeKey(value string) (string, error) {
 		switch part {
 		case "ctrl", "alt", "shift":
 			if mods[part] {
-				return "", fmt.Errorf("key %q repeats modifier %s", value, part)
+				return "", fmt.Errorf("repeated modifier %q", part)
 			}
 			mods[part] = true
 		default:
-			return "", fmt.Errorf("key %q has unknown modifier %q (use ctrl, alt, or shift)", value, part)
+			return "", fmt.Errorf("unknown modifier %q", part)
 		}
 	}
 	if !validBaseKey(base) {
-		return "", fmt.Errorf("key %q has unknown key name %q", value, base)
+		return "", fmt.Errorf("unknown key %q", base)
 	}
 	var out []string
 	for _, mod := range modifierOrder {
@@ -158,10 +158,10 @@ func ValidateSubmitKey(value string) (string, error) {
 	base := parts[len(parts)-1]
 	hasCtrlOrAlt := strings.HasPrefix(key, "ctrl+") || strings.HasPrefix(key, "alt+")
 	if !hasCtrlOrAlt && !functionKey(base) {
-		return "", fmt.Errorf("keys submit %q must use ctrl or alt, or be a function key, so it does not clash with typing and navigation", key)
+		return "", fmt.Errorf("keys submit must use ctrl, alt, or a function key")
 	}
-	if use, ok := reservedKeys[key]; ok {
-		return "", fmt.Errorf("keys submit %q is already bound (%s)", key, use)
+	if reservedKeys[key] {
+		return "", fmt.Errorf("keys submit %q is already bound", key)
 	}
 	return key, nil
 }

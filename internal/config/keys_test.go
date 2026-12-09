@@ -93,22 +93,22 @@ func TestValidateSubmitKey(t *testing.T) {
 		}
 	}
 	invalid := map[string]string{
-		"":            "empty",
-		"   ":         "empty",
-		"ctrl+":       "unknown key name",
-		"ctrl+ctrl+o": "repeats modifier",
+		"":            "required",
+		"   ":         "required",
+		"ctrl+":       "unknown key",
+		"ctrl+ctrl+o": "repeated modifier",
 		"cmd+o":       "unknown modifier",
-		"ctrl+f99":    "unknown key name",
-		"s":           "must use ctrl or alt",
-		"enter":       "must use ctrl or alt",
-		"shift+x":     "must use ctrl or alt",
+		"ctrl+f99":    "unknown key",
+		"s":           "must use ctrl, alt",
+		"enter":       "must use ctrl, alt",
+		"shift+x":     "must use ctrl, alt",
 		"ctrl+c":      "already bound",
 		"ctrl+r":      "already bound",
 		"ctrl+space":  "already bound",
 		"ctrl+v":      "already bound",
 		"ctrl+k":      "already bound",
 		"alt+b":       "already bound",
-		"shift+tab":   "must use ctrl or alt",
+		"shift+tab":   "must use ctrl, alt",
 	}
 	for input, want := range invalid {
 		_, err := ValidateSubmitKey(input)
