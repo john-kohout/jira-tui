@@ -36,6 +36,7 @@ In the bug report composer, use `ctrl+r` to polish the local draft with Claude w
 | `x` | Load open children for selected parent |
 | `X` | Load all children for selected parent |
 | `z` | Collapse or expand loaded descendants |
+| `S` | Open Standup |
 
 On normal-height terminals, the issue list shows a selected-ticket strip under the view controls
 with the focused key, status, priority, owner, and next `enter open` action.
@@ -80,6 +81,18 @@ Questions, `j`/`k` to select questions, `ctrl+r` to refine with Claude or refine
 normal arrows extend it, `ctrl+y` copies it, `delete`/`backspace` removes it, and `esc` clears it.
 After applying a whole-ticket draft with Subtask Recommendations, the Review Subtask Changes modal
 uses `j`/`k` to select a recommendation, `enter` to apply it, `s` to skip it, and `esc` to finish.
+
+## Standup
+
+| Key | Action |
+| --- | --- |
+| `tab/shift+tab` | Next or previous person |
+| `h/l` | Move between columns |
+| `j/k` | Move selected ticket |
+| `s` | Shuffle people |
+| `enter` | Open ticket detail |
+| `r` | Reload |
+| `esc` | Return to issue list |
 
 ## Query
 

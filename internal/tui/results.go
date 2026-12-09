@@ -117,6 +117,8 @@ func (m Model) handleWorkerResult(result worker.Result) (Model, tea.Cmd) {
 		return m.handleCreateIssueLinkResult(result)
 	case worker.KindDeleteIssueLink:
 		return m.handleDeleteIssueLinkResult(result)
+	case worker.KindGetStandup:
+		return m.handleStandupResult(result)
 	case worker.KindCreateIssue:
 		if result.ID == m.activeToilCreateReqID {
 			return m.handleToilCreateIssueResultWithCmd(result)
@@ -797,7 +799,7 @@ func (m Model) handleSearchResult(result worker.Result) (Model, tea.Cmd) {
 	m.hydrateVisibleExpandedChildren()
 	m.lastSynced = result.SearchIssues.SyncedAt
 	m.viewStale = false
-	m.cacheActiveIssueView(m.jql, m.issues, result.SearchIssues.SyncedAt)
+	m.cacheActiveIssueView(m.jql, result.SearchIssues.Issues, result.SearchIssues.SyncedAt)
 	if m.mode == modeDetail {
 		return m.startDetailRequestForSelected()
 	}

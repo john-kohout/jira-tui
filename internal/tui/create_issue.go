@@ -157,6 +157,7 @@ func (m Model) handleCreateIssueResult(result worker.Result) Model {
 		return m
 	}
 	m.createOpen = false
+	m.endStandupVisit()
 	m.issues = prependIssue(m.issues, created)
 	m.selected = 0
 	m.offset = 0

@@ -452,8 +452,16 @@ func (m *Model) replaceIssues(issues []jira.Issue) {
 	if len(m.issues) > 0 && m.selected >= 0 && m.selected < len(m.issues) {
 		selectedKey = m.issues[m.selected].Key
 	}
+	standupIssue, keepStandupIssue := m.standupAppendedIssue()
 
 	m.issues = orderIssues(issues, m.sort)
+	if keepStandupIssue {
+		if issueIndexByKey(m.issues, standupIssue.Key) >= 0 {
+			m.standupAppendedKey = ""
+		} else {
+			m.issues = append(m.issues, standupIssue)
+		}
+	}
 	if len(m.issues) == 0 {
 		m.selected = 0
 		m.offset = 0

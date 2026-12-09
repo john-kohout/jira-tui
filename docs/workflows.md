@@ -116,6 +116,14 @@ Subtask creation is available from focused ticket actions and reuses the same me
 when the focused ticket is not an Epic. For Epic work, create a Story or Task under the Epic so the
 work appears on sprint boards.
 
+## Run Standup
+
+- Press `S` on the issue list, or run `jira standup`.
+- Each person gets a swimlane of their sprint tickets by board column; `tab`/`shift+tab` walks through people.
+- Press `s` to shuffle the order of people for the session.
+- Press `enter` to open the selected ticket and `esc` to return.
+- Set `standup.stale_days` (default 2) to change when in-progress tickets are flagged stale.
+
 ## Check Board Hygiene
 
 Audit your current unresolved assigned tickets and their children for board visibility problems:

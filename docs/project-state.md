@@ -239,6 +239,9 @@ max_items = 50
 [git]
 branch_template = "{key}-{summary_slug}"
 
+[standup]
+stale_days = 2
+
 [claude]
 enabled = false
 provider = "claude"

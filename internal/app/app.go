@@ -47,11 +47,23 @@ func NewRootCommand() *cobra.Command {
 	root.AddCommand(newCommitCommand(&profile))
 	root.AddCommand(newFinishCommand(&profile))
 	root.AddCommand(newTicketCommand(&profile))
+	root.AddCommand(newStandupCommand(&profile))
 
 	return root
 }
 
-func runApp(profile string) error {
+func newStandupCommand(profile *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "standup",
+		Short: "Open the team standup",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runApp(*profile, jiratui.WithStandupOnStart())
+		},
+	}
+}
+
+func runApp(profile string, extra ...jiratui.Option) error {
 	cfg, err := loadConfigOrConfigure(profile)
 	if err != nil {
 		return err
@@ -60,7 +72,7 @@ func runApp(profile string) error {
 	if err != nil {
 		return fmt.Errorf("config path error: %w", err)
 	}
-	return runAppWithConfig(cfg, cfgPath)
+	return runAppWithConfig(cfg, cfgPath, extra...)
 }
 
 func loadConfigOrConfigure(profile string) (config.Config, error) {
@@ -84,7 +96,7 @@ func loadConfigOrConfigure(profile string) (config.Config, error) {
 	return cfg, nil
 }
 
-func runAppWithConfig(cfg config.Config, cfgPath string) error {
+func runAppWithConfig(cfg config.Config, cfgPath string, extra ...jiratui.Option) error {
 	claudeStatus := claude.LocalRunner{}.Check(context.Background(), claude.Config{
 		Enabled:  cfg.Claude.Enabled,
 		Provider: cfg.Claude.Provider,
@@ -111,6 +123,7 @@ func runAppWithConfig(cfg config.Config, cfgPath string) error {
 		jiratui.WithPlanningProject(cfg.DefaultProject),
 		jiratui.WithDefaultBoardID(cfg.DefaultBoardID),
 		jiratui.WithDefaultTeam(cfg.DefaultTeamFieldID, cfg.DefaultTeamID, cfg.DefaultTeamName),
+		jiratui.WithStandupStaleDays(cfg.Standup.StaleDays),
 		jiratui.WithEventStream(eventStream),
 		jiratui.WithNotificationConfig(jiratui.NotificationConfig{
 			Enabled:                   cfg.Notifications.Enabled,
@@ -164,6 +177,7 @@ func runAppWithConfig(cfg config.Config, cfgPath string) error {
 		}()
 		options = append(options, jiratui.WithActiveViewStore(cacheStore, activeViewNamespace(cfg)))
 	}
+	options = append(options, extra...)
 	model := jiratui.NewModel(client, cfg.DefaultJQL, options...)
 
 	if _, err := tea.NewProgram(model).Run(); err != nil {

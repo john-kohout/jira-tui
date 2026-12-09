@@ -290,6 +290,7 @@ jira config
 jira start ABC-123
 jira commit ABC-123
 jira finish ABC-123
+jira standup
 jira ticket create-toil --summary "Follow up on deploy"
 jira ticket toil
 jira ticket update-toil ABC-123 --time 30m

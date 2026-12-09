@@ -624,6 +624,7 @@ type Model struct {
 	createState
 	uiState
 	aiState
+	standupState
 	now func() time.Time
 
 	remainingState
@@ -938,6 +939,9 @@ func (m Model) Init() tea.Cmd {
 	if m.eventInbox != nil {
 		cmds = append(cmds, m.waitForAppEvent())
 	}
+	if m.standupOpen && m.standupLoading {
+		cmds = append(cmds, m.submitStandupLoad(m.activeStandupReqID))
+	}
 	if m.loading || m.viewStale || len(m.issues) == 0 {
 		priority := worker.PriorityForeground
 		if len(m.issues) > 0 && !m.loading {
@@ -1096,6 +1100,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+d" {
 			m.diagnosticsOpen = true
 			return m, nil
+		}
+		if m.standupOpen {
+			return m.updateStandup(msg)
 		}
 		if m.bugReportOpen {
 			return m.updateBugReport(msg)
@@ -1352,6 +1359,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.worklogFocus = false
 				m.summaryFocus = false
 				m.detailNotice = ""
+				m.resumeStandup()
 			}
 		case "r":
 			m.err = nil
@@ -1371,6 +1379,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.startCreateIssue()
 		case "T":
 			return m.startToilTicket()
+		case "S":
+			if m.mode == modeTable {
+				return m.openStandup()
+			}
 		case ".":
 			if m.mode == modeDetail {
 				m.openActionPalette()
@@ -1800,6 +1812,13 @@ func (m Model) render() string {
 		b.WriteString(m.renderNotificationCenter(layout))
 		b.WriteString("\n\n")
 		b.WriteString(m.renderFooterHelp(keyContextNotifications, layout))
+		return b.String()
+	}
+
+	if m.standupOpen {
+		b.WriteString(m.renderStandup(layout))
+		b.WriteString("\n\n")
+		b.WriteString(m.renderFooterHelp(keyContextStandup, layout))
 		return b.String()
 	}
 

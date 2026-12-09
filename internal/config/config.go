@@ -22,6 +22,7 @@ const defaultClaudeTimeout = 2 * time.Minute
 const defaultBranchTemplate = "{key}-{summary_slug}"
 const defaultWorkerCount = 2
 const defaultQueueSize = 16
+const defaultStandupStaleDays = 2
 const currentVersion = 1
 const tokenSourceKeyring = "keyring"
 const tokenSourcePlaintext = "plaintext"
@@ -57,7 +58,15 @@ type Config struct {
 	Git                Git
 	Claude             Claude
 	Notifications      Notifications
+	Standup            Standup
 	Keys               Keys
+}
+
+// Standup configures the built-in standup screen.
+type Standup struct {
+	// StaleDays is how many weekdays without non-Rank Jira activity flag an
+	// in-progress ticket stale.
+	StaleDays int
 }
 
 type Profile struct {
@@ -194,6 +203,7 @@ func Defaults() Config {
 			},
 		},
 		Notifications: DefaultNotifications(),
+		Standup:       Standup{StaleDays: defaultStandupStaleDays},
 		Keys:          DefaultKeys(),
 	}
 }
@@ -457,6 +467,9 @@ func SaveWithSecretStore(path string, cfg Config, store secretstore.Store) error
 			KeepPanelOpenUntilCleared: boolPtr(cfg.Notifications.KeepPanelOpenUntilCleared),
 			MaxItems:                  cfg.Notifications.MaxItems,
 		},
+		Standup: standupConfig{
+			StaleDays: cfg.Standup.StaleDays,
+		},
 		Keys: keysConfig{
 			Submit: cfg.Keys.Submit,
 		},
@@ -597,6 +610,9 @@ func Validate(cfg Config) error {
 	if cfg.Notifications.MaxItems <= 0 {
 		problems = append(problems, "notifications max_items must be greater than zero")
 	}
+	if cfg.Standup.StaleDays <= 0 {
+		problems = append(problems, "standup stale_days must be greater than zero")
+	}
 	if err := ValidateSubmitKey(cfg.Keys.Submit); err != nil {
 		problems = append(problems, err.Error())
 	}
@@ -618,6 +634,7 @@ type fileConfig struct {
 	Git           gitConfig                `toml:"git"`
 	Claude        claudeConfig             `toml:"claude"`
 	Notifications notificationsConfig      `toml:"notifications"`
+	Standup       standupConfig            `toml:"standup"`
 	Keys          keysConfig               `toml:"keys"`
 }
 
@@ -704,6 +721,10 @@ type claudeGatesConfig struct {
 	AllowGitWrites      bool  `toml:"allow_git_writes"`
 	AllowGitHubWrites   bool  `toml:"allow_github_writes"`
 	AllowCodeEdits      bool  `toml:"allow_code_edits"`
+}
+
+type standupConfig struct {
+	StaleDays int `toml:"stale_days"`
 }
 
 type notificationsConfig struct {
@@ -844,6 +865,9 @@ func applyFile(cfg *Config, fileCfg fileConfig, requestedProfile string, store s
 	cfg.Claude.Gates.AllowGitHubWrites = fileCfg.Claude.Gates.AllowGitHubWrites
 	cfg.Claude.Gates.AllowCodeEdits = fileCfg.Claude.Gates.AllowCodeEdits
 	applyNotifications(&cfg.Notifications, fileCfg.Notifications)
+	if fileCfg.Standup.StaleDays != 0 {
+		cfg.Standup.StaleDays = fileCfg.Standup.StaleDays
+	}
 	applyKeys(&cfg.Keys, fileCfg.Keys)
 	return nil
 }
