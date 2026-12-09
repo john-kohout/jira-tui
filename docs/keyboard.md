@@ -38,6 +38,11 @@ In the bug report composer, use `ctrl+r` to polish the local draft with Claude w
 | `z` | Collapse or expand loaded descendants |
 | `S` | Open Standup |
 
+On normal-height terminals, the issue list shows a selected-ticket strip under the view controls
+with the focused key, status, priority, owner, and next `enter open` action.
+The `Status All/Active` chip is local to the loaded list; the header `Filter` line summarizes the
+active Jira query or saved view.
+
 ### Planning Layout
 
 | Key | Action |
@@ -54,11 +59,6 @@ In the bug report composer, use `ctrl+r` to polish the local draft with Claude w
 | `enter` | Continue to review |
 | `y` / `n` | Confirm the write or return to the form |
 | `esc` | Back or cancel |
-
-On normal-height terminals, the issue list shows a selected-ticket strip under the view controls
-with the focused key, status, priority, owner, and next `enter open` action.
-The `Status All/Active` chip is local to the loaded list; the header `Filter` line summarizes the
-active Jira query or saved view.
 
 ## Ticket Detail
 
