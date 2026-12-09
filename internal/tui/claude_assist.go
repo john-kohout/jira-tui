@@ -428,7 +428,7 @@ func (m Model) renderClaudeAssistActionHint(width int) string {
 		} else {
 			action = "enter answer  |  j/k select  |  ctrl+r refine with answers  |  ctrl+space select"
 		}
-		return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(action, width))
+		return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(m.withSubmitKey(action), width))
 	}
 	if m.claudeAssistDraftSelection.active {
 		action = "arrows select  |  ctrl+y copy  |  delete remove  |  esc clear"
@@ -437,7 +437,7 @@ func (m Model) renderClaudeAssistActionHint(width int) string {
 	} else {
 		action = "Jira writes disabled  |  ctrl+c comment  |  ctrl+r refine  |  ctrl+space select  |  ctrl+y copy"
 	}
-	return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(action, width))
+	return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(m.withSubmitKey(action), width))
 }
 
 func (m Model) claudeAssistEditorRows() int {

@@ -242,7 +242,7 @@ func (m Model) renderDetailDialogWithLimit(width int, title, subtitle, body, foo
 	}
 	if strings.TrimSpace(footer) != "" {
 		lines = append(lines, "")
-		lines = append(lines, m.theme.Muted.Render(truncate(footer, contentWidth)))
+		lines = append(lines, m.theme.Muted.Render(truncate(m.withSubmitKey(footer), contentWidth)))
 	}
 	dialog := lipgloss.NewStyle().
 		Width(contentWidth).

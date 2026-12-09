@@ -337,7 +337,7 @@ func (m Model) renderQueryModal(layout browserLayout) string {
 	if m.detailNotice != "" {
 		lines = append(lines, "", m.renderDetailNotice(m.detailNotice, bodyWidth))
 	}
-	lines = append(lines, "", m.theme.Muted.Render(m.queryFooterText()))
+	lines = append(lines, "", m.theme.Muted.Render(m.withSubmitKey(m.queryFooterText())))
 	return m.theme.ActivePane.Width(width).Render(strings.Join(lines, "\n"))
 }
 

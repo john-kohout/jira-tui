@@ -267,6 +267,22 @@ until cleared. Optional system notifications use `beeep`.
 Bug reports can include a sanitized Diagnostics excerpt only when you opt in. GitHub opens only
 after the normal `ctrl+s` submit.
 
+## Change The Submit Key
+
+`ctrl+s` submits forms by default. If a terminal multiplexer such as tmux, screen, or herdr uses
+`ctrl+s` as its prefix, jira-tui never sees it. Run `jira config`, open Keys, and set Submit Key
+to a free key such as `ctrl+o`, `alt+s`, or `f2`, or add this to `config.toml`:
+
+```toml
+[keys]
+submit = "ctrl+o"
+```
+
+The new key then runs queries, creates tickets, saves worklogs, applies Ticket Assist drafts, and
+opens bug reports; footers and `?` help show it, and `ctrl+s` stops submitting. The config editor
+rejects keys that are empty, unparseable, plain typing keys, or already bound in jira-tui. Steps
+on this page that say `ctrl+s` mean your configured submit key.
+
 ## Change Appearance
 
 Run:

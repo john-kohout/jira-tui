@@ -107,6 +107,7 @@ func runAppWithConfig(cfg config.Config, cfgPath string) error {
 		jiratui.WithTheme(cfg.Theme),
 		jiratui.WithDisplay(cfg.Display),
 		jiratui.WithGitConfig(cfg.Git),
+		jiratui.WithKeys(cfg.Keys),
 		jiratui.WithPlanningProject(cfg.DefaultProject),
 		jiratui.WithDefaultBoardID(cfg.DefaultBoardID),
 		jiratui.WithDefaultTeam(cfg.DefaultTeamFieldID, cfg.DefaultTeamID, cfg.DefaultTeamName),

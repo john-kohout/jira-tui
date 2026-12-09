@@ -4,6 +4,11 @@ All notable changes to this project should be recorded here.
 
 ## Unreleased
 
+- Added a configurable submit key (`[keys] submit`, default `ctrl+s`, also under Keys in
+  `jira config`) so query run, ticket and toil create, worklog save, comment review, Ticket Assist
+  apply, and bug report open work inside terminal multiplexers that use `ctrl+s` as a prefix.
+  Footers and `?` help show the configured key, and `ctrl+s` stops submitting once it is changed.
+
 - Added a local AI provider selector so enabled draft/review workflows can run through either the
   existing Claude CLI path or `codex exec` in read-only mode.
 

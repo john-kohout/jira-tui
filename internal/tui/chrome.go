@@ -289,7 +289,7 @@ func (m Model) renderFooterBindingHelp(binding keyBinding) string {
 	help.ShortSeparator = "  "
 	help.Ellipsis = ""
 	help.Styles = plainBubbleHelpStyles()
-	return help.ShortHelpView([]key.Binding{binding.bubbleKeyBinding()})
+	return help.ShortHelpView([]key.Binding{m.withSubmitKeyBinding(binding).bubbleKeyBinding()})
 }
 
 func plainBubbleHelpStyles() bubbleshelp.Styles {
@@ -459,7 +459,7 @@ func (m Model) helpLines(context keyContext) []string {
 			currentGroup = binding.Group
 			lines = append(lines, m.theme.FieldLabel.Render(currentGroup))
 		}
-		adapted := binding.bubbleKeyBindingForFullHelp()
+		adapted := m.withSubmitKeyBinding(binding).bubbleKeyBindingForFullHelp()
 		help := adapted.Help()
 		keys := m.theme.Key.Render(help.Key)
 		padding := strings.Repeat(" ", max(1, 16-lipgloss.Width(help.Key)))

@@ -73,6 +73,7 @@ const (
 	sectionGit
 	sectionClaude
 	sectionNotifications
+	sectionKeys
 	sectionTest
 	sectionSave
 	sectionQuit
@@ -88,6 +89,7 @@ var sectionLabels = []string{
 	"Git",
 	"Claude",
 	"Notifications",
+	"Keys",
 	"Test Connection",
 	"Save and Exit",
 	"Quit Without Saving",
@@ -152,6 +154,7 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionNotifications, label: "Auto Open Panel", value: strconv.FormatBool(cfg.Notifications.AutoOpenPanel), boolean: true},
 			{section: sectionNotifications, label: "Keep Panel Open", value: strconv.FormatBool(cfg.Notifications.KeepPanelOpenUntilCleared), boolean: true, help: "Keeps the notification center visible until notifications are cleared."},
 			{section: sectionNotifications, label: "Max Items", value: strconv.Itoa(cfg.Notifications.MaxItems)},
+			{section: sectionKeys, label: "Submit Key", value: submitKeyOrDefault(cfg.Keys.Submit), help: "Runs a query, creates a ticket, saves a worklog, applies a Ticket Assist draft, and opens a bug report. Default ctrl+s. Change it when a terminal multiplexer such as tmux, screen, or herdr uses ctrl+s as its prefix. Use a ctrl, alt, or function key that jira-tui does not already bind, for example ctrl+o, alt+s, or f2."},
 		},
 		problems: problems,
 		theme:    ui.NewTheme(cfg.Theme),
@@ -913,6 +916,8 @@ func (m Model) configFromFields() (config.Config, error) {
 				return config.Config{}, config.ValidationError{Problems: []string{"notification max items must be an integer"}}
 			}
 			cfg.Notifications.MaxItems = parsed
+		case "Submit Key":
+			cfg.Keys.Submit = value
 		}
 	}
 	if cfg.DefaultJQL == "" || cfg.DefaultJQL == config.Defaults().DefaultJQL {
@@ -1198,6 +1203,13 @@ func clamp(value, low, high int) int {
 	}
 	if value > high {
 		return high
+	}
+	return value
+}
+
+func submitKeyOrDefault(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return config.DefaultSubmitKey
 	}
 	return value
 }

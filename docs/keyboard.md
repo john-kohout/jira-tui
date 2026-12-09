@@ -2,6 +2,24 @@
 
 Press `?` in the app for context-aware help. This page explains the main keys by screen.
 
+## Submit Key
+
+`ctrl+s` is the default submit key: it runs a query, creates a ticket or toil ticket, saves a
+worklog, reviews a comment, applies a Ticket Assist draft or status transition, and opens a bug
+report. If your terminal multiplexer already uses `ctrl+s` (a tmux, screen, or herdr prefix, for
+example), change it in `jira config` under Keys > Submit Key, or in `config.toml`:
+
+```toml
+[keys]
+submit = "ctrl+o"
+```
+
+The submit key must use `ctrl` or `alt`, or be a function key such as `f2`, and must not already be
+bound in jira-tui (for example `ctrl+r`, `ctrl+y`, or the text-editing keys `ctrl+a`/`ctrl+e`/`ctrl+k`).
+Free choices include `ctrl+o`, `ctrl+q`, `ctrl+]`, `alt+s`, and `f2`. Once set, every footer and `?`
+help screen shows your key, and `ctrl+s` no longer submits. Wherever this page says `ctrl+s`, use
+your configured submit key.
+
 ## Global
 
 | Key | Action |
@@ -162,7 +180,7 @@ is known, it also checks whether that board can return the ticket after board fi
 
 | Key | Action |
 | --- | --- |
-| `left/right` | Switch config sections |
+| `left/right` | Switch config sections (Keys holds the submit key) |
 | `tab` / `shift+tab` | Switch config sections |
 | `j/k` | Move fields or theme cards |
 | `enter` | Edit, select, or toggle |
