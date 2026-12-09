@@ -35,21 +35,21 @@ func TestLoadWithoutKeysSectionKeepsCtrlS(t *testing.T) {
 	}
 }
 
-func TestLoadReadsAndNormalizesSubmitKey(t *testing.T) {
+func TestLoadReadsTrimmedSubmitKey(t *testing.T) {
 	cfg, err := Load(LoadOptions{Path: writeConfig(t, keysTestBase+`
 [keys]
-submit = " Alt+Ctrl+O "
+submit = " ctrl+o "
 `)})
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Keys.Submit != "ctrl+alt+o" {
-		t.Fatalf("Keys.Submit = %q, want ctrl+alt+o", cfg.Keys.Submit)
+	if cfg.Keys.Submit != "ctrl+o" {
+		t.Fatalf("Keys.Submit = %q, want ctrl+o", cfg.Keys.Submit)
 	}
 }
 
 func TestLoadRejectsInvalidSubmitKey(t *testing.T) {
-	for _, value := range []string{"ctrl+r", "ctrl+banana", "x", "hyper+x"} {
+	for _, value := range []string{"ctrl+r", "CTRL+O", "x", "hyper+x"} {
 		t.Run(value, func(t *testing.T) {
 			_, err := Load(LoadOptions{Path: writeConfig(t, keysTestBase+"\n[keys]\nsubmit = \""+value+"\"\n")})
 			if err == nil || !IsValidationError(err) || !strings.Contains(err.Error(), "keys submit") {
@@ -76,42 +76,29 @@ submit = "ctrl+c"
 }
 
 func TestValidateSubmitKey(t *testing.T) {
-	valid := map[string]string{
-		"ctrl+s":       "ctrl+s",
-		"CTRL+O":       "ctrl+o",
-		"alt+s":        "alt+s",
-		"shift+ctrl+q": "ctrl+shift+q",
-		"f2":           "f2",
-		"shift+f5":     "shift+f5",
-		"ctrl+]":       "ctrl+]",
-		"alt+enter":    "alt+enter",
-	}
-	for input, want := range valid {
-		got, err := ValidateSubmitKey(input)
-		if err != nil || got != want {
-			t.Fatalf("ValidateSubmitKey(%q) = %q, %v; want %q", input, got, err, want)
+	for _, input := range []string{"ctrl+s", "ctrl+o", "alt+s", "ctrl+alt+o", "f2", "f20", "ctrl+]", "alt+enter"} {
+		if err := ValidateSubmitKey(input); err != nil {
+			t.Fatalf("ValidateSubmitKey(%q) error = %v, want nil", input, err)
 		}
 	}
 	invalid := map[string]string{
-		"":            "required",
-		"   ":         "required",
-		"ctrl+":       "unknown key",
-		"ctrl+ctrl+o": "repeated modifier",
-		"cmd+o":       "unknown modifier",
-		"ctrl+f99":    "unknown key",
-		"s":           "must use ctrl, alt",
-		"enter":       "must use ctrl, alt",
-		"shift+x":     "must use ctrl, alt",
-		"ctrl+c":      "already bound",
-		"ctrl+r":      "already bound",
-		"ctrl+space":  "already bound",
-		"ctrl+v":      "already bound",
-		"ctrl+k":      "already bound",
-		"alt+b":       "already bound",
-		"shift+tab":   "must use ctrl, alt",
+		"":           "required",
+		"s":          "must use ctrl, alt",
+		"CTRL+O":     "must use ctrl, alt",
+		"enter":      "must use ctrl, alt",
+		"shift+x":    "must use ctrl, alt",
+		"shift+tab":  "must use ctrl, alt",
+		"f0":         "must use ctrl, alt",
+		"f21":        "must use ctrl, alt",
+		"ctrl+c":     "already bound",
+		"ctrl+r":     "already bound",
+		"ctrl+space": "already bound",
+		"ctrl+v":     "already bound",
+		"ctrl+k":     "already bound",
+		"alt+b":      "already bound",
 	}
 	for input, want := range invalid {
-		_, err := ValidateSubmitKey(input)
+		err := ValidateSubmitKey(input)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("ValidateSubmitKey(%q) error = %v, want %q", input, err, want)
 		}

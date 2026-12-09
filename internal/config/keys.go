@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// DefaultSubmitKey is the key that submits, saves, or runs the focused form
-// (query run, ticket create, worklog save, Ticket Assist apply, bug report open).
+// DefaultSubmitKey is the key that submits the focused form or dialog.
 const DefaultSubmitKey = "ctrl+s"
 
 // Keys holds the configurable key bindings. Only the submit key is
@@ -75,67 +74,12 @@ var reservedKeys = map[string]bool{
 	"shift+down":    true,
 }
 
-var namedKeys = map[string]bool{
-	"enter": true, "tab": true, "esc": true, "space": true, "backspace": true, "delete": true,
-	"insert": true, "home": true, "end": true, "pgup": true, "pgdown": true,
-	"up": true, "down": true, "left": true, "right": true,
-}
-
-var modifierOrder = []string{"ctrl", "alt", "shift"}
-
-// NormalizeKey parses a key binding such as "ctrl+o" or "Alt+S" and returns it
-// in the form the terminal reports it (modifiers ordered ctrl, alt, shift).
-func NormalizeKey(value string) (string, error) {
-	value = strings.ToLower(strings.TrimSpace(value))
-	if value == "" {
-		return "", fmt.Errorf("key is required")
-	}
-	var parts []string
-	if head, ok := strings.CutSuffix(value, "++"); ok {
-		parts = append(strings.Split(head, "+"), "+")
-	} else {
-		parts = strings.Split(value, "+")
-	}
-	base := parts[len(parts)-1]
-	mods := map[string]bool{}
-	for _, part := range parts[:len(parts)-1] {
-		switch part {
-		case "ctrl", "alt", "shift":
-			if mods[part] {
-				return "", fmt.Errorf("repeated modifier %q", part)
-			}
-			mods[part] = true
-		default:
-			return "", fmt.Errorf("unknown modifier %q", part)
-		}
-	}
-	if !validBaseKey(base) {
-		return "", fmt.Errorf("unknown key %q", base)
-	}
-	var out []string
-	for _, mod := range modifierOrder {
-		if mods[mod] {
-			out = append(out, mod)
-		}
-	}
-	out = append(out, base)
-	return strings.Join(out, "+"), nil
-}
-
-func validBaseKey(base string) bool {
-	if namedKeys[base] || functionKey(base) {
-		return true
-	}
-	runes := []rune(base)
-	return len(runes) == 1 && runes[0] > ' ' && runes[0] < 0x7f
-}
-
-func functionKey(base string) bool {
-	if len(base) < 2 || base[0] != 'f' {
+func functionKey(key string) bool {
+	if len(key) < 2 || key[0] != 'f' {
 		return false
 	}
 	n := 0
-	for _, char := range base[1:] {
+	for _, char := range key[1:] {
 		if char < '0' || char > '9' {
 			return false
 		}
@@ -144,40 +88,27 @@ func functionKey(base string) bool {
 	return n >= 1 && n <= 20
 }
 
-// ValidateSubmitKey returns the normalized submit key, or an error when the
-// key is empty, unparseable, types text, or collides with a fixed binding.
-func ValidateSubmitKey(value string) (string, error) {
-	key, err := NormalizeKey(value)
-	if err != nil {
-		return "", fmt.Errorf("keys submit: %w", err)
+// ValidateSubmitKey reports an error when the submit key is empty, types
+// text, or collides with a fixed binding. The key must be written the way
+// Bubble Tea reports it, for example ctrl+o, alt+s, or f2.
+func ValidateSubmitKey(key string) error {
+	if key == "" {
+		return fmt.Errorf("keys submit is required")
 	}
 	if key == DefaultSubmitKey {
-		return key, nil
+		return nil
 	}
-	parts := strings.Split(key, "+")
-	base := parts[len(parts)-1]
-	hasCtrlOrAlt := strings.HasPrefix(key, "ctrl+") || strings.HasPrefix(key, "alt+")
-	if !hasCtrlOrAlt && !functionKey(base) {
-		return "", fmt.Errorf("keys submit must use ctrl, alt, or a function key")
+	if !strings.HasPrefix(key, "ctrl+") && !strings.HasPrefix(key, "alt+") && !functionKey(key) {
+		return fmt.Errorf("keys submit must use ctrl, alt, or a function key")
 	}
 	if reservedKeys[key] {
-		return "", fmt.Errorf("keys submit %q is already bound", key)
+		return fmt.Errorf("keys submit %q is already bound", key)
 	}
-	return key, nil
+	return nil
 }
 
-// applyKeys copies [keys] from the file. An invalid value is kept as written
-// so Validate reports it and the config editor can still open to fix it.
 func applyKeys(keys *Keys, cfg keysConfig) {
-	if strings.TrimSpace(cfg.Submit) == "" {
-		return
+	if submit := strings.TrimSpace(cfg.Submit); submit != "" {
+		keys.Submit = submit
 	}
-	keys.Submit = submitKeyForSave(cfg.Submit)
-}
-
-func submitKeyForSave(value string) string {
-	if key, err := NormalizeKey(value); err == nil {
-		return key
-	}
-	return strings.TrimSpace(value)
 }

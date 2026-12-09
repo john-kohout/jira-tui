@@ -16,7 +16,7 @@ var (
 func useSubmitKey(t *testing.T, key string) {
 	t.Helper()
 	SetSubmitKey(key)
-	t.Cleanup(func() { SetSubmitKey("") })
+	t.Cleanup(func() { SetSubmitKey(config.DefaultSubmitKey) })
 }
 
 func newQueryModelForSubmitKey(t *testing.T) Model {
@@ -95,7 +95,7 @@ func TestFixedModifierBindingsAreReservedFromSubmitKey(t *testing.T) {
 				if key == submitKey || !(strings.HasPrefix(key, "ctrl+") || strings.HasPrefix(key, "alt+")) {
 					continue
 				}
-				if _, err := config.ValidateSubmitKey(key); err == nil {
+				if err := config.ValidateSubmitKey(key); err == nil {
 					t.Errorf("%s binding %q (%s) is accepted as a submit key; add it to config reservedKeys", context, key, binding.Label)
 				}
 			}

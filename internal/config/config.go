@@ -458,7 +458,7 @@ func SaveWithSecretStore(path string, cfg Config, store secretstore.Store) error
 			MaxItems:                  cfg.Notifications.MaxItems,
 		},
 		Keys: keysConfig{
-			Submit: submitKeyForSave(cfg.Keys.Submit),
+			Submit: cfg.Keys.Submit,
 		},
 	}
 
@@ -597,7 +597,7 @@ func Validate(cfg Config) error {
 	if cfg.Notifications.MaxItems <= 0 {
 		problems = append(problems, "notifications max_items must be greater than zero")
 	}
-	if _, err := ValidateSubmitKey(cfg.Keys.Submit); err != nil {
+	if err := ValidateSubmitKey(cfg.Keys.Submit); err != nil {
 		problems = append(problems, err.Error())
 	}
 	if len(problems) > 0 {

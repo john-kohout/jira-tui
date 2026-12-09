@@ -12,11 +12,8 @@ import (
 var submitKey = config.DefaultSubmitKey
 
 // SetSubmitKey sets the submit key from config. Call it once before the
-// program starts; an empty key keeps ctrl+s.
+// program starts.
 func SetSubmitKey(key string) {
-	if key == "" {
-		key = config.DefaultSubmitKey
-	}
 	submitKey = key
 }
 

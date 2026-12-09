@@ -154,7 +154,7 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionNotifications, label: "Auto Open Panel", value: strconv.FormatBool(cfg.Notifications.AutoOpenPanel), boolean: true},
 			{section: sectionNotifications, label: "Keep Panel Open", value: strconv.FormatBool(cfg.Notifications.KeepPanelOpenUntilCleared), boolean: true, help: "Keeps the notification center visible until notifications are cleared."},
 			{section: sectionNotifications, label: "Max Items", value: strconv.Itoa(cfg.Notifications.MaxItems)},
-			{section: sectionKeys, label: "Submit Key", value: submitKeyOrDefault(cfg.Keys.Submit), help: "Key that submits forms and dialogs. Default ctrl+s."},
+			{section: sectionKeys, label: "Submit Key", value: cfg.Keys.Submit, help: "Key that submits forms and dialogs. Default ctrl+s."},
 		},
 		problems: problems,
 		theme:    ui.NewTheme(cfg.Theme),
@@ -1203,13 +1203,6 @@ func clamp(value, low, high int) int {
 	}
 	if value > high {
 		return high
-	}
-	return value
-}
-
-func submitKeyOrDefault(value string) string {
-	if strings.TrimSpace(value) == "" {
-		return config.DefaultSubmitKey
 	}
 	return value
 }
