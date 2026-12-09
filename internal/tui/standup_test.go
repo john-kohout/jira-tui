@@ -231,3 +231,43 @@ func TestIssueListHelpAdvertisesStandupKey(t *testing.T) {
 		t.Fatalf("issue list help should list the standup key:\n%s", view)
 	}
 }
+
+func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
+	model := newStandupTestModel(t, standupFixtureClient())
+	next := openLoadedStandup(t, model)
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
+	if next.detailRequestKey != "PROJ-3" {
+		t.Fatalf("detail key = %q", next.detailRequestKey)
+	}
+
+	// A background refresh of the issue list, which never held PROJ-3.
+	next.activeRequestID = 99
+	updated, _ := next.Update(workerResultMsg{result: worker.Result{
+		ID:   99,
+		Kind: worker.KindSearchIssues,
+		SearchIssues: &worker.SearchIssuesResult{
+			Issues:   []jira.Issue{{Key: "PROJ-1", Summary: "Wire up login"}, {Key: "PROJ-9", Summary: "Other"}},
+			SyncedAt: standupNow,
+		},
+	}})
+	next = updated.(Model)
+
+	selected, ok := next.selectedIssue()
+	if !ok || selected.Key != "PROJ-3" || next.detailRequestKey != "PROJ-3" || next.mode != modeDetail {
+		t.Fatalf("refresh swapped the open ticket: selected=%q detail=%q mode=%v", selected.Key, next.detailRequestKey, next.mode)
+	}
+
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "esc", Code: tea.KeyEsc})
+	if !next.standupOpen {
+		t.Fatal("esc should return to standup")
+	}
+	keys := make([]string, 0, len(next.issues))
+	for _, issue := range next.issues {
+		keys = append(keys, issue.Key)
+	}
+	if strings.Join(keys, ",") != "PROJ-1,PROJ-9" {
+		t.Fatalf("issue list after esc = %v, want the refreshed list without PROJ-3", keys)
+	}
+}

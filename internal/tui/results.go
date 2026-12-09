@@ -799,7 +799,7 @@ func (m Model) handleSearchResult(result worker.Result) (Model, tea.Cmd) {
 	m.hydrateVisibleExpandedChildren()
 	m.lastSynced = result.SearchIssues.SyncedAt
 	m.viewStale = false
-	m.cacheActiveIssueView(m.jql, m.issues, result.SearchIssues.SyncedAt)
+	m.cacheActiveIssueView(m.jql, result.SearchIssues.Issues, result.SearchIssues.SyncedAt)
 	if m.mode == modeDetail {
 		return m.startDetailRequestForSelected()
 	}

@@ -192,12 +192,10 @@ func (m *Model) resumeStandup() {
 	}
 	m.standupResume = false
 	m.standupOpen = true
-	if key := m.standupAppendedKey; key != "" {
-		if last := len(m.issues) - 1; last >= 0 && m.issues[last].Key == key {
-			m.issues = m.issues[:last]
-		}
-		m.standupAppendedKey = ""
+	if index := issueIndexByKey(m.issues, m.standupAppendedKey); m.standupAppendedKey != "" && index >= 0 {
+		m.issues = append(m.issues[:index:index], m.issues[index+1:]...)
 	}
+	m.standupAppendedKey = ""
 	m.selected = clamp(m.standupResumeSelected, 0, max(0, len(m.issues)-1))
 }
 
@@ -395,4 +393,25 @@ func standupChangeLines(item standup.Item, limit int, location *time.Location) [
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// standupAppendedIssue returns the ticket appended for a standup visit, if any.
+func (m Model) standupAppendedIssue() (jira.Issue, bool) {
+	if m.standupAppendedKey == "" {
+		return jira.Issue{}, false
+	}
+	index := issueIndexByKey(m.issues, m.standupAppendedKey)
+	if index < 0 {
+		return jira.Issue{}, false
+	}
+	return m.issues[index], true
+}
+
+func issueIndexByKey(issues []jira.Issue, key string) int {
+	for index, issue := range issues {
+		if issue.Key == key {
+			return index
+		}
+	}
+	return -1
 }
