@@ -166,12 +166,6 @@ func ValidateSubmitKey(value string) (string, error) {
 	return key, nil
 }
 
-// IsReservedKey reports whether a key is a fixed TUI or text-editor binding.
-func IsReservedKey(key string) bool {
-	_, ok := reservedKeys[key]
-	return ok
-}
-
 // applyKeys copies [keys] from the file. An invalid value is kept as written
 // so Validate reports it and the config editor can still open to fix it.
 func applyKeys(keys *Keys, cfg keysConfig) {

@@ -115,8 +115,8 @@ The config editor also includes saved views, profiles, runtime settings, Agile b
 Sprint Actions, appearance skins,
 appearance colors, display symbol mode, persistent notifications, optional system notifications,
 the default Git branch template used by Start Work, and the submit key. Built-in skins are
-`default`, `focus`, `ops`, and `high-contrast`; each skin carries matching colors, status/priority emphasis, and issue
-icons. `display.symbol_mode` can still override the skin icon style.
+`default`, `focus`, `ops`, and `high-contrast`; each skin carries matching colors, status/priority
+emphasis, and issue icons. `display.symbol_mode` can still override the skin icon style.
 
 ## Recommended Terminal Setup
 
