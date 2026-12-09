@@ -277,7 +277,7 @@ func TestDetailFooterListsSectionNumbersAndFieldLetters(t *testing.T) {
 
 	footer := model.renderModelFooterHelp(model.browserLayout(model.width))
 
-	for _, want := range []string{"tab/1-5 section", "s summary", "t status", "p priority", "u assignee"} {
+	for _, want := range []string{"tab/1-5 section", ". actions", "a ai", "o open", "s/t/p/u edit"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("missing %q in %q", want, footer)
 		}
@@ -287,7 +287,7 @@ func TestDetailFooterListsSectionNumbersAndFieldLetters(t *testing.T) {
 func TestDetailFooterKeepsSecondaryCopyActionsInHelp(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
-	model.width = 160
+	model.width = 120
 	layout := model.browserLayout(model.width)
 
 	footer := model.renderFooterHelp(keyContextDetail, layout)
@@ -655,7 +655,7 @@ func TestOverviewFocusShowsInlineAIWhenClaudeTicketAssistAvailable(t *testing.T)
 	defer model.workers.Stop()
 	model.loading = false
 	model.mode = modeDetail
-	model.width = 160
+	model.width = 120
 	model.height = 35
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Improve this", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{"ABC-1": {Issue: model.issues[0], Description: "Old description"}}

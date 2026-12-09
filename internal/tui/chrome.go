@@ -303,6 +303,7 @@ func (m Model) detailFooterBindings() []keyBinding {
 			base[index].FooterKey = fmt.Sprintf("tab/1-%d", min(9, len(m.detailSections())))
 		}
 	}
+	base = append(base, keyBinding{Keys: []string{"s", "t", "p", "u"}, FooterKey: "s/t/p/u", Label: "edit", Group: "Issue", Footer: true})
 	section, ok := m.focusedDetailSection()
 	if !ok {
 		return base
