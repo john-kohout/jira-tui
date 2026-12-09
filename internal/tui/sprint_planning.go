@@ -91,8 +91,8 @@ func (m Model) sprintPlanningBoardID() int {
 	return m.planningBoardID
 }
 
-// planningOpenSprints lists the planning board's active sprints first, then future sprints in
-// the order Jira returned them (board rank order).
+// planningOpenSprints lists the planning board's own active sprints first, then future sprints
+// in the order Jira returned them (board rank order). Sprints created on other boards are left out.
 func (m Model) planningOpenSprints() []jira.Sprint {
 	boardID := m.sprintPlanningBoardID()
 	if boardID <= 0 {
@@ -100,6 +100,9 @@ func (m Model) planningOpenSprints() []jira.Sprint {
 	}
 	var active, future []jira.Sprint
 	for _, sprint := range m.planningSprints[boardID] {
+		if sprint.BoardID != 0 && sprint.BoardID != boardID {
+			continue
+		}
 		switch strings.ToLower(strings.TrimSpace(sprint.State)) {
 		case "active":
 			active = append(active, sprint)

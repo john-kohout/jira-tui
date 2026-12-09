@@ -490,6 +490,44 @@ func TestSprintCloseFormQuestionMarkOpensHelp(t *testing.T) {
 	}
 }
 
+func TestSprintPlanningIgnoresOtherBoardsSprints(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	model := newPlanningModel(t, searcher, 0)
+	foreignActive := jira.Sprint{ID: 900, BoardID: 200, Name: "Team X - Sprint 41", State: "active", StartDate: planningFixtureStart, EndDate: planningFixtureStart.AddDate(0, 0, 14)}
+	foreignFuture := jira.Sprint{ID: 901, BoardID: 200, Name: "Team X - Sprint 42", State: "future"}
+	model.planningSprints[100] = []jira.Sprint{foreignActive, foreignFuture}
+	model.planningSprints[100] = append(model.planningSprints[100], planningFixtureSprints()...)
+
+	view := model.render()
+	_, plan, ok := strings.Cut(view, "Sprint plan")
+	if !ok || !strings.Contains(plan, "Team Alpha - Sprint 2026-09") || strings.Contains(plan, "Team X") {
+		t.Fatalf("sprint plan must list only the planning board's own sprints:\n%s", view)
+	}
+	next, _ := pressKey(t, model, "S")
+	if !next.sprintActionOpen {
+		t.Fatalf("sprint actions should open; notice=%q", next.detailNotice)
+	}
+	for _, item := range next.sprintActionMenu() {
+		if item.Sprint.ID == foreignActive.ID || item.Sprint.ID == foreignFuture.ID {
+			t.Fatalf("menu offers another board's sprint: %q", item.Label)
+		}
+	}
+	if view := next.render(); strings.Contains(view, "Team X") {
+		t.Fatalf("sprint actions must not offer another board's sprints:\n%s", view)
+	}
+
+	next = openSprintCloseForm(t, searcher, model)
+	if next.sprintActionSprint.ID != 300 {
+		t.Fatalf("close target = %d, want 300", next.sprintActionSprint.ID)
+	}
+	next, _ = pressKey(t, next, "enter")
+	_ = confirmSprintWrite(t, next)
+	if searcher.moveSprintID != 301 {
+		t.Fatalf("incomplete issues moved to sprint %d, want 301", searcher.moveSprintID)
+	}
+}
+
 func (m Model) submitSprintWriteWithoutReviewForTest() bool {
 	_, cmd := m.submitSprintWrite()
 	return cmd != nil
