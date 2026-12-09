@@ -152,8 +152,8 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 - Saved views for assigned work, created/reported work, project open work, current sprint, watched
   issues, and epics. With a team set (`default_team_field_id` and `default_team_id`), new
   views filter Current Sprint on the team field instead of the whole project. With
-  `queries.default_board_id` set, the TUI offers to switch Current Sprint to that board's filter. Whenever a team is set, a My Team view lists
-  the team's open tickets.
+  `queries.default_board_id` set, the TUI offers to switch Current Sprint to that board's filter.
+  Whenever a team is set, a My Team view lists the team's open tickets.
 - `L` switches local layouts: Lanes, Table, Workbench, Planning where sprint metadata is useful,
   and Backlog, which groups the view by sprint like Jira's board backlog.
 - `f` toggles the local active-ticket filter without changing JQL or cached issue data.
