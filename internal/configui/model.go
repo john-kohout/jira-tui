@@ -955,7 +955,7 @@ func (m Model) viewsForSave(cfg config.Config) ([]config.IssueView, string) {
 	oldTeam := config.TeamClauseJQL(m.viewScope.TeamFieldID, m.viewScope.TeamID)
 	scopeChanged := !strings.EqualFold(strings.TrimSpace(next.Project), strings.TrimSpace(m.viewScope.Project)) ||
 		(oldTeam != "" && oldTeam != config.TeamClauseJQL(next.TeamFieldID, next.TeamID))
-	if len(m.views) > 0 && !(scopeChanged && m.allViewsAreBuiltIn()) {
+	if len(m.views) > 0 && (!scopeChanged || !m.allViewsAreBuiltIn()) {
 		return append([]config.IssueView(nil), m.views...), m.activeView
 	}
 	views := config.BuiltInViews(next)
