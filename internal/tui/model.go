@@ -355,7 +355,6 @@ type uiState struct {
 	selectedNotification        int
 	notificationToast           string
 	notificationToastAt         time.Time
-	submitKeyBinding            string
 }
 
 type aiState struct {
@@ -1056,10 +1055,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
-		msg, ok := m.remapSubmitKey(msg)
-		if !ok {
-			return m, nil
-		}
 		if msg.String() == "?" {
 			m.helpOpen = !m.helpOpen
 			m.helpOffset = 0

@@ -219,7 +219,7 @@ func (m Model) renderInlineAIDialog(width int) string {
 			"",
 			m.theme.Muted.Render("Claude will receive the current ticket context and Description."),
 		}
-		return m.renderDetailDialog(width, "Ticket Assist", selected.Key, strings.Join(lines, "\n"), "ctrl+s send  esc cancel")
+		return m.renderDetailDialog(width, "Ticket Assist", selected.Key, strings.Join(lines, "\n"), submitKey+" send  esc cancel")
 	}
 	actions := inlineDescriptionAIActions()
 	cursor := clamp(m.selectedInlineAIAction, 0, len(actions)-1)
@@ -299,13 +299,13 @@ func (m Model) renderClaudeAssistDialog(width int) string {
 		footer = "esc close"
 		lines = append(lines, m.detailStatusBlock("Posting Ticket Assist draft as a Jira comment...", bodyWidth, false))
 	case m.claudeAssistConfirmComment:
-		footer = "ctrl+s post  esc cancel"
+		footer = submitKey + " post  esc cancel"
 		lines = append(lines, m.renderClaudeAssistCommentConfirmation(bodyWidth))
 	case m.claudeAssistConfirmApply:
-		footer = "ctrl+s apply  esc cancel"
+		footer = submitKey + " apply  esc cancel"
 		lines = append(lines, m.renderClaudeAssistApplyConfirmation(bodyWidth))
 	case m.claudeAssistRefining:
-		footer = "ctrl+s send  esc cancel"
+		footer = submitKey + " send  esc cancel"
 		lines = append(lines, m.renderClaudeAssistRefinementEditor(bodyWidth))
 	case m.claudeAssistErr != nil:
 		lines = append(lines, m.renderClaudeAssistError(bodyWidth, m.claudeNow()))
@@ -313,13 +313,13 @@ func (m Model) renderClaudeAssistDialog(width int) string {
 		if m.claudeAssistDraftSelection.active || m.claudeAssistQuestionSelection.active {
 			footer = "arrows select  ctrl+y copy  delete remove  esc clear"
 		} else if len(m.claudeAssistQuestions) > 0 && m.claudeAssistQuestionAnswering {
-			footer = "enter save next  ctrl+s save  esc cancel"
+			footer = "enter save next  " + submitKey + " save  esc cancel"
 		} else if len(m.claudeAssistQuestions) > 0 && m.claudeConfig.AllowJiraWrites {
-			footer = "enter answer  j/k question  ctrl+r refine with answers  ctrl+s apply  ctrl+space select  ctrl+y copy  esc close"
+			footer = "enter answer  j/k question  ctrl+r refine with answers  " + submitKey + " apply  ctrl+space select  ctrl+y copy  esc close"
 		} else if len(m.claudeAssistQuestions) > 0 {
 			footer = "enter answer  j/k question  ctrl+r refine with answers  ctrl+space select  ctrl+y copy  esc close"
 		} else if m.claudeConfig.AllowJiraWrites {
-			footer = "ctrl+s apply  ctrl+c comment  ctrl+r refine  ctrl+space select  ctrl+y copy  pgup/pgdn page  esc close"
+			footer = submitKey + " apply  ctrl+c comment  ctrl+r refine  ctrl+space select  ctrl+y copy  pgup/pgdn page  esc close"
 		} else {
 			footer = "ctrl+c comment  ctrl+r refine  ctrl+space select  ctrl+y copy  pgup/pgdn page  esc close"
 		}
@@ -424,20 +424,20 @@ func (m Model) renderClaudeAssistActionHint(width int) string {
 		if m.claudeAssistQuestionSelection.active {
 			action = "arrows select  |  ctrl+y copy  |  delete remove  |  esc clear"
 		} else if m.claudeAssistQuestionAnswering {
-			action = "enter save next  |  ctrl+s save  |  esc cancel"
+			action = "enter save next  |  " + submitKey + " save  |  esc cancel"
 		} else {
 			action = "enter answer  |  j/k select  |  ctrl+r refine with answers  |  ctrl+space select"
 		}
-		return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(m.withSubmitKey(action), width))
+		return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(action, width))
 	}
 	if m.claudeAssistDraftSelection.active {
 		action = "arrows select  |  ctrl+y copy  |  delete remove  |  esc clear"
 	} else if m.claudeConfig.AllowJiraWrites {
-		action = "ctrl+s apply  |  ctrl+c comment  |  ctrl+r refine  |  ctrl+space select  |  ctrl+y copy"
+		action = submitKey + " apply  |  ctrl+c comment  |  ctrl+r refine  |  ctrl+space select  |  ctrl+y copy"
 	} else {
 		action = "Jira writes disabled  |  ctrl+c comment  |  ctrl+r refine  |  ctrl+space select  |  ctrl+y copy"
 	}
-	return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(m.withSubmitKey(action), width))
+	return m.theme.FieldLabel.Render("Available Actions") + "\n" + m.theme.Muted.Render(truncate(action, width))
 }
 
 func (m Model) claudeAssistEditorRows() int {
@@ -1720,7 +1720,7 @@ func (m Model) updateClaudeAssistEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
 		case "esc":
 			m.claudeAssistConfirmComment = false
 			return m, nil
-		case "ctrl+s":
+		case submitKey:
 			return m.submitClaudeAssistComment()
 		}
 		return m, nil
@@ -1731,7 +1731,7 @@ func (m Model) updateClaudeAssistEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.claudeAssistRefineInstruction = m.claudeAssistRefineInstructionValue()
 			m.claudeAssistRefining = false
 			return m, nil
-		case "ctrl+s":
+		case submitKey:
 			return m.submitClaudeAssistRefinement()
 		}
 		m.configureClaudeAssistRefineEditor(max(32, m.browserLayout(m.width).contentWidth-16), 4)
@@ -1745,7 +1745,7 @@ func (m Model) updateClaudeAssistEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
 		case "esc":
 			m.claudeAssistConfirmApply = false
 			return m, nil
-		case "ctrl+s":
+		case submitKey:
 			return m.submitClaudeAssistApply()
 		}
 		return m, nil
@@ -1754,7 +1754,7 @@ func (m Model) updateClaudeAssistEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
 		switch msg.String() {
 		case "up", "k", "down", "j", "enter", "ctrl+r":
 			return m.updateClaudeAssistQuestions(msg)
-		case "ctrl+s":
+		case submitKey:
 			if m.claudeAssistQuestionAnswering {
 				return m.updateClaudeAssistQuestions(msg)
 			}
@@ -1824,7 +1824,7 @@ func (m Model) updateClaudeAssistEditor(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.claudeAssistConfirmComment = true
 		m.detailNotice = ""
 		return m, nil
-	case "ctrl+s":
+	case submitKey:
 		return m.beginClaudeAssistApply()
 	case "ctrl+y":
 		return m.copyClaudeAssistDraft()
@@ -1868,7 +1868,7 @@ func (m Model) updateInlineAIPicker(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.inlineAIInstruction = m.inlineAIInstructionValue()
 			m.inlineAIInstructionOpen = false
 			return m, nil
-		case "ctrl+s":
+		case submitKey:
 			actions := inlineDescriptionAIActions()
 			action := actions[clamp(m.selectedInlineAIAction, 0, len(actions)-1)]
 			return m.submitInlineDescriptionAI(action, m.inlineAIInstructionValue())
@@ -2005,7 +2005,7 @@ func (m Model) updateClaudeAssistQuestions(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.claudeAssistQuestionSelection.Clear()
 			m.detailNotice = "Saved final question answer locally."
 			return m, nil
-		case "ctrl+s":
+		case submitKey:
 			m.saveClaudeAssistQuestionAnswer()
 			m.claudeAssistQuestionAnswering = false
 			m.claudeAssistQuestionEditorReady = false

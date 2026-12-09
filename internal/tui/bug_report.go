@@ -74,7 +74,7 @@ func (m Model) updateBugReport(msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+r":
 		return m.polishBugReport()
-	case "ctrl+s":
+	case submitKey:
 		return m.submitBugReport()
 	case "space":
 		if m.bugReportFieldFocus == 2 {
@@ -213,9 +213,9 @@ func (m Model) renderBugReport(layout browserLayout) string {
 	if m.bugReportPolishing {
 		lines = append(lines, "", m.detailStatusBlock("Polishing with Claude...", bodyWidth, false))
 	}
-	footer := "ctrl+s open  tab field  space diagnostics  esc cancel"
+	footer := submitKey + " open  tab field  space diagnostics  esc cancel"
 	if m.claudeBugReportPolishAvailable() {
-		footer = "ctrl+s open  ctrl+r polish  tab field  space diagnostics  esc cancel"
+		footer = submitKey + " open  ctrl+r polish  tab field  space diagnostics  esc cancel"
 	}
 	if m.bugReportPolishing {
 		footer = "polishing  esc cancel"

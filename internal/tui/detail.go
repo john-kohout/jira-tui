@@ -242,7 +242,7 @@ func (m Model) renderDetailDialogWithLimit(width int, title, subtitle, body, foo
 	}
 	if strings.TrimSpace(footer) != "" {
 		lines = append(lines, "")
-		lines = append(lines, m.theme.Muted.Render(truncate(m.withSubmitKey(footer), contentWidth)))
+		lines = append(lines, m.theme.Muted.Render(truncate(footer, contentWidth)))
 	}
 	dialog := lipgloss.NewStyle().
 		Width(contentWidth).
@@ -443,7 +443,7 @@ func (m Model) renderStatusTransitionDialog(width int) string {
 	}
 	footer := "j/k select  enter apply  esc cancel"
 	if m.transitionFieldEditing {
-		footer = "tab field  j/k choose  type comment  ctrl+s apply  esc cancel"
+		footer = "tab field  j/k choose  type comment  " + submitKey + " apply  esc cancel"
 	}
 	return m.renderDetailDialog(width, "Change Status", selected.Key, strings.Join(lines, "\n"), footer)
 }
@@ -2243,7 +2243,7 @@ func (m Model) updateTransitionFieldForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.selectedTransitionField = (selectedIndex - 1 + len(fields)) % len(fields)
 		m.detailNotice = ""
 		return m, nil
-	case "ctrl+s", "enter":
+	case submitKey, "enter":
 		values, err := m.transitionFieldValues(transition)
 		if err != nil {
 			m.detailNotice = "Transition field required: " + err.Error() + "."

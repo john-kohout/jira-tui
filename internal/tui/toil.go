@@ -94,7 +94,7 @@ func (m Model) renderToilTicket(layout browserLayout) string {
 	if m.detailNotice != "" {
 		lines = append(lines, "", m.renderDetailNotice(m.detailNotice, bodyWidth))
 	}
-	return m.renderDetailDialog(width, "Create Toil Ticket", displayValue(m.toilProjectKey, "Project"), strings.Join(lines, "\n"), "ctrl+s create  tab field  space toggle  esc cancel")
+	return m.renderDetailDialog(width, "Create Toil Ticket", displayValue(m.toilProjectKey, "Project"), strings.Join(lines, "\n"), submitKey+" create  tab field  space toggle  esc cancel")
 }
 
 func (m Model) toilProgressLabel() string {
@@ -152,7 +152,7 @@ func (m Model) updateToilTicket(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.toilCloseAfterCreate = !m.toilCloseAfterCreate
 			return m, nil
 		}
-	case "ctrl+s":
+	case submitKey:
 		return m.submitToilTicket()
 	}
 	switch m.toilFieldFocus {
@@ -471,7 +471,7 @@ func toilBindings() []keyBinding {
 		{Keys: []string{"type"}, Label: "edit", Description: "Edit the active toil field.", Group: "Toil", Footer: true},
 		{Keys: []string{"tab"}, Label: "field", Description: "Switch between toil fields.", Group: "Toil", Footer: true},
 		{Keys: []string{"space"}, Label: "toggle", Description: "Toggle close after create.", Group: "Toil", Footer: true},
-		{Keys: []string{"ctrl+s"}, Label: "create", Description: "Create the toil ticket and log work.", Group: "Toil", Footer: true},
+		{Keys: []string{submitKey}, Label: "create", Description: "Create the toil ticket and log work.", Group: "Toil", Footer: true},
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Cancel toil ticket creation.", Group: "Toil", Footer: true},
 	}
 }

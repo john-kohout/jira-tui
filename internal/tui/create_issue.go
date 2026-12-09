@@ -206,7 +206,7 @@ func (m Model) renderCreateIssue(layout browserLayout) string {
 			if m.createAIPromptLoading {
 				footer = "esc cancel"
 			} else {
-				footer = "tab mode  ctrl+s generate  esc cancel"
+				footer = "tab mode  " + submitKey + " generate  esc cancel"
 			}
 		} else {
 			lines = append(lines, m.renderCreateIssueTypePickerLines()...)
@@ -288,9 +288,9 @@ func (m Model) renderCreateIssue(layout browserLayout) string {
 			lines = append(lines, "", m.renderDetailNotice(m.detailNotice, bodyWidth))
 		}
 		if m.claudeCreateTicketDraftEnabled() {
-			footer = "tab field  enter generate  ctrl+r refine  ctrl+s create  esc cancel"
+			footer = "tab field  enter generate  ctrl+r refine  " + submitKey + " create  esc cancel"
 		} else {
-			footer = "tab field  ctrl+s create  esc cancel"
+			footer = "tab field  " + submitKey + " create  esc cancel"
 		}
 	}
 	body := m.windowCreateBody(lines, bodyWidth, focusLine)
@@ -371,11 +371,11 @@ func (m Model) renderCreateAIPrompt(layout browserLayout) string {
 	if strings.TrimSpace(m.createIssueType.Name) != "" {
 		subtitle = subtitle + "  " + m.createIssueType.Name
 	}
-	footer := "ctrl+s generate  esc cancel"
+	footer := submitKey + " generate  esc cancel"
 	if m.createAIPromptLoading {
 		footer = "esc cancel"
 	} else if m.createAIPromptErr == nil {
-		footer = "ctrl+s generate  esc cancel"
+		footer = submitKey + " generate  esc cancel"
 	}
 	return m.renderDetailDialogWithLimit(width, "Generate Ticket Draft", displayValue(subtitle, "No project"), strings.Join(lines, "\n"), footer, dialogWidth)
 }
@@ -812,7 +812,7 @@ func (m Model) updateCreateIssue(msg tea.KeyMsg) (Model, tea.Cmd) {
 			if m.createAIPromptLoading {
 				return m, nil
 			}
-			if msg.String() == "ctrl+s" {
+			if msg.String() == submitKey {
 				return m.submitCreateAIPrompt()
 			}
 			m.configureCreateAIPromptEditor(max(32, m.browserLayout(m.width).contentWidth-16), 8)
@@ -912,7 +912,7 @@ func (m Model) updateCreateIssue(msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 	case "ctrl+r":
 		return m.submitCreateDraftRefinement()
-	case "ctrl+s":
+	case submitKey:
 		return m.submitCreateIssueDraft()
 	}
 	if m.createFieldFocus == createSummaryFieldIndex {
@@ -971,7 +971,7 @@ func (m Model) updateCreateQuestions(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.createAIQuestionEditorReady = false
 			m.detailNotice = "Saved final question answer locally."
 			return m, nil
-		case "ctrl+s":
+		case submitKey:
 			m.saveCreateQuestionAnswer()
 			m.createAIQuestionAnswering = false
 			m.createAIQuestionEditorReady = false
@@ -1480,7 +1480,7 @@ func (m Model) updateCreateAIPrompt(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.createAIPromptOpen = false
 		m.createAIPrompt = strings.TrimSpace(m.createAIPromptEditorValue())
 		return m, nil
-	case "ctrl+s":
+	case submitKey:
 		return m.submitCreateAIPrompt()
 	}
 	m.configureCreateAIPromptEditor(max(32, m.browserLayout(m.width).contentWidth-16), 8)

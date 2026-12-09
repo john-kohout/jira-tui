@@ -69,7 +69,7 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 		case "i":
 			m.querySaveViewIncludeChildren = !m.querySaveViewIncludeChildren
 			return m, nil
-		case "enter", "ctrl+s":
+		case "enter", submitKey:
 			return m.saveQueryViewPrompt(), nil
 		}
 		editor, cmd := m.configuredQuerySaveViewEditor(max(24, m.browserLayout(m.width).contentWidth-12)).Update(msg)
@@ -99,7 +99,7 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.loadSelectedSavedViewForReview()
 		}
 		return m, nil
-	case "ctrl+s":
+	case submitKey:
 		if m.queryMode == queryModeAI {
 			if strings.TrimSpace(m.queryGeneratedJQL) != "" && strings.TrimSpace(m.queryAIPromptValue()) == strings.TrimSpace(m.queryGeneratedPrompt) {
 				return m.applyQueryJQLWithHistory(m.queryGeneratedJQL, cache.QueryHistorySourceAI, m.queryGeneratedPrompt)
@@ -337,7 +337,7 @@ func (m Model) renderQueryModal(layout browserLayout) string {
 	if m.detailNotice != "" {
 		lines = append(lines, "", m.renderDetailNotice(m.detailNotice, bodyWidth))
 	}
-	lines = append(lines, "", m.theme.Muted.Render(m.withSubmitKey(m.queryFooterText())))
+	lines = append(lines, "", m.theme.Muted.Render(m.queryFooterText()))
 	return m.theme.ActivePane.Width(width).Render(strings.Join(lines, "\n"))
 }
 
@@ -394,13 +394,13 @@ func (m Model) queryModeLabel() string {
 
 func (m Model) queryFooterText() string {
 	if m.querySaveViewOpen {
-		return "i children  ctrl+s save  enter save  esc cancel"
+		return "i children  " + submitKey + " save  enter save  esc cancel"
 	}
 	if m.queryMode == queryModeAI {
 		if strings.TrimSpace(m.queryGeneratedJQL) != "" {
-			return "ctrl+s Run JQL (preview)  ctrl+v save view  enter edit  tab templates  esc cancel"
+			return submitKey + " Run JQL (preview)  ctrl+v save view  enter edit  tab templates  esc cancel"
 		}
-		return "ctrl+s Generate JQL  tab templates  esc cancel"
+		return submitKey + " Generate JQL  tab templates  esc cancel"
 	}
 	if m.queryMode == queryModeTemplates {
 		if len(m.queryViewTemplates()) == 0 {
@@ -412,7 +412,7 @@ func (m Model) queryFooterText() string {
 		if len(m.queryHistory) == 0 {
 			return "tab views  esc cancel"
 		}
-		return "j/k select  enter edit  ctrl+s Run JQL  s save view  tab views  esc cancel"
+		return "j/k select  enter edit  " + submitKey + " Run JQL  s save view  tab views  esc cancel"
 	}
 	if m.queryMode == queryModeViews {
 		if len(m.views) == 0 {
@@ -420,7 +420,7 @@ func (m Model) queryFooterText() string {
 		}
 		return "j/k select  enter Open view  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
 	}
-	return "ctrl+s Run JQL  ctrl+v save view  tab AI  esc cancel"
+	return submitKey + " Run JQL  ctrl+v save view  tab AI  esc cancel"
 }
 
 func (m Model) renderQueryHistory(width int) []string {
