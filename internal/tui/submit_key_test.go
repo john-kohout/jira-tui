@@ -102,3 +102,22 @@ func TestFixedModifierBindingsAreReservedFromSubmitKey(t *testing.T) {
 		}
 	}
 }
+
+func TestConfiguredSubmitKeyContinuesSprintActionForm(t *testing.T) {
+	useSubmitKey(t, "ctrl+o")
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	model := openSprintCloseForm(t, searcher, newPlanningModel(t, searcher, 0))
+
+	updated, _ := model.Update(ctrlSPress)
+	afterCtrlS := updated.(Model)
+	if afterCtrlS.sprintActionStage != sprintActionStageForm {
+		t.Fatalf("ctrl+s must not continue the sprint form when rebound: stage=%v", afterCtrlS.sprintActionStage)
+	}
+
+	updated, cmd := afterCtrlS.Update(ctrlOPress)
+	next := updated.(Model)
+	if cmd != nil || next.sprintActionStage != sprintActionStageReview || len(searcher.calls) != 0 {
+		t.Fatalf("ctrl+o should open review without writing: stage=%v cmd=%v calls=%#v", next.sprintActionStage, cmd != nil, searcher.calls)
+	}
+}
