@@ -577,7 +577,7 @@ func TestBacklogJQLWithTeamExcludesTheShownSprint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BacklogJQL() error = %v", err)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (42)) AND updated >= "-1440m" ORDER BY assignee ASC, updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (42)) AND updated >= "-1440m" ORDER BY updated DESC`
 	if got != want {
 		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
 	}
@@ -592,7 +592,7 @@ func TestBacklogJQLWithoutTeamUsesProjectAndKeepsFutureSprints(t *testing.T) {
 		t.Fatalf("BacklogJQL() error = %v", err)
 	}
 	// Monday 09:30 reaches back to Friday 09:30: 72 hours of wall time.
-	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND updated >= "-4320m" ORDER BY assignee ASC, updated DESC`
+	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND updated >= "-4320m" ORDER BY updated DESC`
 	if got != want {
 		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
 	}
@@ -622,7 +622,7 @@ func TestBuildAddsMovedBacklogTicketsMarked(t *testing.T) {
 	now := at(8, 10, 0)
 	sprint := []jira.StandupIssue{inProgress("PROJ-1", "Ann Example", at(8, 8, 0))}
 	moved := withStatusChange(inProgress("PROJ-7", "Ann Example", at(7, 9, 0)), at(8, 9, 0), "To Do", "In Progress")
-	rankOnly := withRankChange(inProgress("PROJ-8", "Bob Example", at(1, 9, 0)), at(8, 9, 0))
+	rankOnly := withRankChange(withStatus(inProgress("PROJ-8", "Bob Example", at(1, 9, 0)), "1", "To Do", "new"), at(8, 9, 0))
 	duplicate := withStatusChange(inProgress("PROJ-1", "Ann Example", at(8, 8, 0)), at(8, 9, 0), "To Do", "In Progress")
 	epic := withStatusChange(inProgress("PROJ-20", "Ann Example", at(7, 9, 0)), at(8, 9, 0), "To Do", "In Progress")
 	epic.IssueType = "Epic"
@@ -649,5 +649,48 @@ func TestBuildWithoutBacklogIsUnchanged(t *testing.T) {
 	report := Build([]jira.StandupIssue{inProgress("PROJ-1", "Ann Example", at(8, 8, 0))}, Options{Now: now})
 	if report.Backlog != 0 || findItem(t, report, "PROJ-1").Backlog {
 		t.Fatalf("report without backlog = %#v", report)
+	}
+}
+
+func withFieldEdit(issue jira.StandupIssue, when time.Time, fields ...string) jira.StandupIssue {
+	items := make([]jira.ChangeItem, 0, len(fields))
+	for _, field := range fields {
+		items = append(items, jira.ChangeItem{Field: field, To: "edited"})
+	}
+	issue.History = append(issue.History, jira.ChangeHistory{Author: "A Product Owner", Created: when, Items: items})
+	if when.After(issue.Updated) {
+		issue.Updated = when
+	}
+	return issue
+}
+
+func TestBuildBacklogKeepsDevWorkAndDropsRefinement(t *testing.T) {
+	now := at(8, 10, 0)
+	toDo := func(key string, assignee string) jira.StandupIssue {
+		return withStatus(inProgress(key, assignee, at(1, 9, 0)), "1", "To Do", "new")
+	}
+	// Kept: a dev finished a backlog ticket inside the window.
+	finished := withStatus(withStatusChange(inProgress("PROJ-30", "Ann Example", at(1, 9, 0)), at(8, 9, 0), "In Progress", "Done"), "3", "Done", "done")
+	// Kept: in progress now, with only a comment inside the window.
+	commented := inProgress("PROJ-31", "Ann Example", at(8, 9, 30))
+	// Dropped: refinement and planning edits on To Do tickets.
+	refined := withFieldEdit(toDo("PROJ-32", "Bob Example"), at(8, 9, 0), "description", "Story Points", "labels")
+	removedFromSprint := withFieldEdit(toDo("PROJ-33", "Cid Example"), at(8, 9, 0), "Sprint")
+	unassignedRefined := withFieldEdit(toDo("PROJ-34", ""), at(8, 9, 0), "summary")
+	ranked := withRankChange(toDo("PROJ-35", "Bob Example"), at(8, 9, 0))
+	commentOnly := toDo("PROJ-36", "Bob Example")
+	commentOnly.Updated = at(8, 9, 0)
+	// Dropped: a status change before the window does not count.
+	oldMove := withStatus(withStatusChange(inProgress("PROJ-37", "Bob Example", at(1, 9, 0)), at(5, 9, 0), "In Progress", "Done"), "3", "Done", "done")
+
+	report := Build(nil, Options{Now: now, Backlog: []jira.StandupIssue{
+		finished, commented, refined, removedFromSprint, unassignedRefined, ranked, commentOnly, oldMove,
+	}})
+
+	if !reflect.DeepEqual(laneNames(report), []string{"Ann Example"}) {
+		t.Fatalf("lanes = %v, want only Ann's dev work", laneNames(report))
+	}
+	if report.Backlog != 2 || !findItem(t, report, "PROJ-30").Backlog || !findItem(t, report, "PROJ-31").Backlog {
+		t.Fatalf("report.Backlog = %d, want PROJ-30 and PROJ-31", report.Backlog)
 	}
 }

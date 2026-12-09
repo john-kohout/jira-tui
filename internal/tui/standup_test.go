@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jcharette/jira-tui/internal/config"
 	"github.com/jcharette/jira-tui/internal/jira"
+	"github.com/jcharette/jira-tui/internal/standup"
 	"github.com/jcharette/jira-tui/internal/worker"
 )
 
@@ -512,7 +514,7 @@ func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
 	if len(client.standupJQLs) != 2 {
 		t.Fatalf("standup JQLs = %v", client.standupJQLs)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND updated >= "-1440m" ORDER BY assignee ASC, updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND updated >= "-1440m" ORDER BY updated DESC`
 	if client.standupJQLs[1] != want {
 		t.Fatalf("backlog JQL = %q, want %q", client.standupJQLs[1], want)
 	}
@@ -581,4 +583,26 @@ func TestStandupBacklogPressedBeforeLoadWaitsForSprint(t *testing.T) {
 func (m Model) closeStandupForTest() Model {
 	m.standupOpen = false
 	return m
+}
+
+func TestStandupBacklogSaysWhenTheCapWasHit(t *testing.T) {
+	client := standupFixtureClient()
+	issues := make([]jira.StandupIssue, 0, standup.DefaultBacklogMaxResults)
+	for index := range standup.DefaultBacklogMaxResults {
+		issue := backlogFixture()[0]
+		issue.Key = fmt.Sprintf("PROJ-%d", 1000+index)
+		issues = append(issues, issue)
+	}
+	client.standupBacklogIssues = issues
+	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
+	full := pressStandupBacklog(t, openLoadedStandup(t, model))
+	if view := full.render(); !strings.Contains(view, "truncated") {
+		t.Fatalf("a backlog at the cap should say it was truncated:\n%s", view)
+	}
+
+	client.standupBacklogIssues = backlogFixture()
+	partial := pressStandupBacklog(t, openLoadedStandup(t, newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))))
+	if view := partial.render(); strings.Contains(view, "truncated") {
+		t.Fatalf("a backlog under the cap should not say truncated:\n%s", view)
+	}
 }

@@ -243,6 +243,9 @@ func (m Model) standupBacklogStatus() string {
 		return ""
 	}
 	status := fmt.Sprintf("Backlog: shown (%d)", m.standupReport.Backlog)
+	if len(m.standupBacklog) >= standup.DefaultBacklogMaxResults {
+		status += fmt.Sprintf(" · truncated to %d newest", standup.DefaultBacklogMaxResults)
+	}
 	if m.standupBacklogLoading {
 		status += " · refreshing"
 	}

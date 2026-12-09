@@ -90,7 +90,7 @@ func TestPoolGetStandupBacklogSearchesOutsideTheSprint(t *testing.T) {
 	if result.Err != nil || result.GetStandup == nil || len(result.GetStandup.Backlog) != 1 {
 		t.Fatalf("result = %#v", result)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND updated >= "-1440m" ORDER BY assignee ASC, updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND updated >= "-1440m" ORDER BY updated DESC`
 	if client.standupJQL != want || result.GetStandup.BacklogJQL != want {
 		t.Fatalf("backlog jql = %q, result jql = %q", client.standupJQL, result.GetStandup.BacklogJQL)
 	}

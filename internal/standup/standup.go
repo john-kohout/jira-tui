@@ -131,8 +131,9 @@ var ErrNoBacklogScope = errors.New("backlog needs a configured team or project t
 // sprint the standup shows and were updated since request.Since. With a
 // sprint ID it excludes that sprint; without one it excludes active sprints
 // while keeping future ones. The updated bound is relative ("-90m") so it
-// does not depend on the Jira user's time zone. Build applies the exact
-// movement rules afterwards, dropping Rank-only reorders.
+// does not depend on the Jira user's time zone. Newest updates come first so
+// the DefaultBacklogMaxResults cap drops the oldest tickets. Build keeps only
+// tickets that show dev work.
 func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
 	var clauses []string
 	if team := jira.TeamClauseJQL(request.TeamFieldID, request.TeamID); team != "" {
@@ -156,7 +157,7 @@ func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
 		minutes = max(1, int(math.Ceil(now.Sub(request.Since).Minutes())))
 	}
 	clauses = append(clauses, fmt.Sprintf(`updated >= "-%dm"`, minutes))
-	return strings.Join(clauses, " AND ") + " ORDER BY assignee ASC, updated DESC", nil
+	return strings.Join(clauses, " AND ") + " ORDER BY updated DESC", nil
 }
 
 // LoadBacklog fetches backlog tickets updated inside the window, with
@@ -200,9 +201,9 @@ type Options struct {
 	Window    time.Duration
 	StaleDays int
 	Columns   []jira.BoardColumn
-	// Backlog holds tickets outside the sprint. Build adds the ones that
-	// moved inside the window, marked as backlog; tickets already in the
-	// sprint and epics are skipped.
+	// Backlog holds tickets outside the sprint. Build adds the ones devs
+	// worked on, marked as backlog: in progress now, or with a status change
+	// inside the window. Tickets already in the sprint and epics are skipped.
 	Backlog []jira.StandupIssue
 }
 
@@ -263,7 +264,8 @@ func (r Report) Lane(assignee string) (Lane, bool) {
 
 // Build puts every ticket in its assignee's lane under its board column and
 // flags movement, blockers, and stale work. Backlog tickets from opts are
-// added only when they moved inside the window. A ticket "moved" when it has
+// added only when they are in progress or changed status inside the window;
+// refinement edits alone do not count. A ticket "moved" when it has
 // non-Rank changelog entries, or a Jira update not explained by a Rank
 // change, inside the window. Lanes are sorted by name with Unassigned last.
 func Build(issues []jira.StandupIssue, opts Options) Report {
@@ -313,7 +315,7 @@ func Build(issues []jira.StandupIssue, opts Options) Report {
 		}
 		inSprint[issue.Key] = true
 		item := buildItem(issue, report.WindowStart, opts.Now, staleAfter)
-		if !item.Moved {
+		if !item.InProgress && !statusChangedSince(issue, report.WindowStart, opts.Now) {
 			continue
 		}
 		item.Backlog = true
@@ -524,6 +526,22 @@ func buildItem(issue jira.StandupIssue, windowStart time.Time, now time.Time, st
 		item.Stale = item.InProgress && idle >= staleAfter
 	}
 	return item
+}
+
+// statusChangedSince reports whether the ticket changed status inside
+// [windowStart, now].
+func statusChangedSince(issue jira.StandupIssue, windowStart time.Time, now time.Time) bool {
+	for _, history := range issue.History {
+		if history.Created.Before(windowStart) || history.Created.After(now) {
+			continue
+		}
+		for _, item := range history.Items {
+			if strings.EqualFold(strings.TrimSpace(item.Field), "status") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // changeText summarizes one changelog entry: status moves are spelled out,
