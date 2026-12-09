@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -39,6 +40,16 @@ type standupState struct {
 	standupResume         bool
 	standupResumeSelected int
 	standupAppendedKey    string
+
+	// Backlog tickets worked on but not in an active sprint. Shown by
+	// default and fetched right after the sprint loads; b hides or shows
+	// them for the session.
+	standupBacklogShown       bool
+	standupBacklogLoading     bool
+	standupBacklogLoaded      bool
+	standupBacklogErr         error
+	standupBacklog            []jira.StandupIssue
+	activeStandupBacklogReqID int
 }
 
 // WithStandupStaleDays sets how many weekdays without non-Rank Jira activity
@@ -84,6 +95,7 @@ func (m Model) standupLoadRequest() standup.LoadRequest {
 		TeamID:      m.defaultTeamID,
 		TeamName:    m.defaultTeamName,
 		Since:       standup.WindowStart(m.now(), standup.DefaultWindow),
+		Now:         m.now(),
 		MaxResults:  standup.DefaultMaxResults,
 	}
 }
@@ -107,6 +119,9 @@ func (m Model) submitStandupLoad(requestID int) tea.Cmd {
 }
 
 func (m Model) handleStandupResult(result worker.Result) (Model, tea.Cmd) {
+	if result.ID == m.activeStandupBacklogReqID && result.ID != 0 {
+		return m.handleStandupBacklogResult(result)
+	}
 	if result.ID != m.activeStandupReqID {
 		return m, nil
 	}
@@ -119,16 +134,36 @@ func (m Model) handleStandupResult(result worker.Result) (Model, tea.Cmd) {
 		m.standupErr = fmt.Errorf("standup load returned no data")
 		return m, nil
 	}
-	focused := m.standupFocusedName()
 	m.standupErr = nil
 	m.standupLoaded = true
 	m.standupSnapshot = result.GetStandup.Snapshot
 	m.standupSyncedAt = result.GetStandup.SyncedAt
-	m.standupReport = standup.Build(m.standupSnapshot.Issues, standup.Options{
+	m.rebuildStandupReport()
+	if m.standupBacklogShown {
+		// Refresh the backlog with the sprint; the previous backlog stays on
+		// screen until the new one arrives.
+		return m.startStandupBacklogLoad()
+	}
+	// A hidden backlog is refetched on the next b press.
+	m.standupBacklogLoaded = false
+	m.standupBacklog = nil
+	m.standupBacklogErr = nil
+	return m, nil
+}
+
+// rebuildStandupReport rebuilds the report from the loaded sprint, plus the
+// backlog while it is shown, keeping focus on the same person.
+func (m *Model) rebuildStandupReport() {
+	focused := m.standupFocusedName()
+	options := standup.Options{
 		Now:       m.now(),
 		StaleDays: m.standupStaleDays,
 		Columns:   m.standupSnapshot.Columns,
-	})
+	}
+	if m.standupBacklogShown && m.standupBacklogLoaded {
+		options.Backlog = m.standupBacklog
+	}
+	m.standupReport = standup.Build(m.standupSnapshot.Issues, options)
 	m.standupOrder = standup.LaneOrder(m.standupReport, m.standupOrder)
 	m.standupLane = clamp(m.standupLane, 0, max(0, len(m.standupOrder)-1))
 	for index, name := range m.standupOrder {
@@ -137,7 +172,90 @@ func (m Model) handleStandupResult(result worker.Result) (Model, tea.Cmd) {
 		}
 	}
 	m.clampStandupCard()
+}
+
+// toggleStandupBacklog shows or hides backlog tickets, fetching them the first
+// time they are shown. Before the sprint has loaded it only records the
+// choice; the sprint result starts the backlog load.
+func (m Model) toggleStandupBacklog() (Model, tea.Cmd) {
+	m.standupBacklogShown = !m.standupBacklogShown
+	if !m.standupLoaded {
+		return m, nil
+	}
+	m.rebuildStandupReport()
+	if m.standupBacklogShown && !m.standupBacklogLoaded && !m.standupBacklogLoading {
+		return m.startStandupBacklogLoad()
+	}
 	return m, nil
+}
+
+func (m Model) startStandupBacklogLoad() (Model, tea.Cmd) {
+	m.nextRequestID++
+	m.activeStandupBacklogReqID = m.nextRequestID
+	m.standupBacklogLoading = true
+	m.standupBacklogErr = nil
+	return m, m.submitStandupBacklogLoad(m.activeStandupBacklogReqID)
+}
+
+func (m Model) submitStandupBacklogLoad(requestID int) tea.Cmd {
+	request := m.standupLoadRequest()
+	return func() tea.Msg {
+		err := m.workers.Submit(worker.Request{
+			ID:          requestID,
+			Kind:        worker.KindGetStandup,
+			Timeout:     m.requestTimeout * standupLoadTimeoutFactor,
+			Priority:    worker.PriorityForeground,
+			CoalesceKey: "standup-backlog",
+			GetStandup:  &worker.GetStandupRequest{Load: request, Backlog: true},
+		})
+		if err != nil {
+			return workerResultMsg{result: worker.Result{ID: requestID, Kind: worker.KindGetStandup, Err: err}}
+		}
+		return workSubmittedMsg{kind: worker.KindGetStandup, id: requestID, key: "standup-backlog"}
+	}
+}
+
+func (m Model) handleStandupBacklogResult(result worker.Result) (Model, tea.Cmd) {
+	m.standupBacklogLoading = false
+	if result.Err != nil {
+		m.standupBacklogErr = result.Err
+		return m, nil
+	}
+	if result.GetStandup == nil {
+		m.standupBacklogErr = fmt.Errorf("backlog load returned no data")
+		return m, nil
+	}
+	m.standupBacklogErr = nil
+	m.standupBacklogLoaded = true
+	m.standupBacklog = result.GetStandup.Backlog
+	if m.standupLoaded {
+		m.rebuildStandupReport()
+	}
+	return m, nil
+}
+
+// standupBacklogStatus is the backlog line under the summary. The count is
+// team-wide; the people row and lane title carry each person's share. It is
+// "" only when a shown backlog failed before loading, since the error line
+// takes its place.
+func (m Model) standupBacklogStatus() string {
+	if !m.standupBacklogShown {
+		return "Backlog: hidden"
+	}
+	switch {
+	case m.standupBacklogLoading && !m.standupBacklogLoaded:
+		return "Backlog: loading..."
+	case m.standupBacklogErr != nil && !m.standupBacklogLoaded:
+		return ""
+	}
+	status := fmt.Sprintf("Backlog: shown · %d across team", m.standupReport.Backlog)
+	if len(m.standupBacklog) >= standup.DefaultBacklogMaxResults {
+		status += fmt.Sprintf(" · truncated to %d newest", standup.DefaultBacklogMaxResults)
+	}
+	if m.standupBacklogLoading {
+		status += " · refreshing"
+	}
+	return status
 }
 
 // standupFocusedName is the assignee whose lane has focus, or "" before load.
@@ -242,6 +360,8 @@ func (m Model) updateStandup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clampStandupCard()
 	case "r":
 		return m.startStandupLoad()
+	case "b":
+		return m.toggleStandupBacklog()
 	case "enter":
 		return m.openSelectedStandupIssue()
 	case "ctrl+o":
@@ -336,10 +456,30 @@ func (m Model) renderStandup(layout browserLayout) string {
 		b.WriteString(m.theme.Error.Render(truncate("Last refresh failed: "+m.standupErr.Error(), bodyWidth)))
 		b.WriteString("\n")
 	}
+	extraRows := 0
+	if status := m.standupBacklogStatus(); status != "" {
+		b.WriteString(m.theme.Muted.Render(truncate(status, bodyWidth)))
+		b.WriteString("\n")
+		extraRows++
+	}
+	if m.standupBacklogShown && m.standupBacklogErr != nil {
+		if errors.Is(m.standupBacklogErr, standup.ErrNoBacklogScope) {
+			// Expected without a team or project: a note, not a failure.
+			b.WriteString(m.theme.Muted.Render(truncate("Backlog: unavailable, "+m.standupBacklogErr.Error()+" (b hides this line)", bodyWidth)))
+		} else {
+			b.WriteString(m.theme.Error.Render(truncate("Backlog failed: "+m.standupBacklogErr.Error()+" (b to hide, r to retry)", bodyWidth)))
+		}
+		b.WriteString("\n")
+		extraRows++
+	}
 	lane, ok := m.standupFocusedLane()
 	if !ok {
 		b.WriteString("\n")
-		b.WriteString(m.detailEmptyState("No tickets in the sprint.", bodyWidth))
+		empty := "No tickets in the sprint."
+		if m.standupBacklogShown && m.standupBacklogLoaded {
+			empty = "No tickets in the sprint or worked on in the backlog."
+		}
+		b.WriteString(m.detailEmptyState(empty, bodyWidth))
 		return m.theme.ActivePane.Width(width).Render(b.String())
 	}
 	b.WriteString(m.standupPeopleLine(bodyWidth))
@@ -347,7 +487,7 @@ func (m Model) renderStandup(layout browserLayout) string {
 	b.WriteString(m.standupLaneTitle(lane, bodyWidth))
 	b.WriteString("\n")
 	detail := m.standupCardDetail(bodyWidth)
-	rows := max(4, m.boundedPanelBodyRows(7+m.standupNoticeRows(bodyWidth)+len(detail)))
+	rows := max(4, m.boundedPanelBodyRows(7+extraRows+m.standupNoticeRows(bodyWidth)+len(detail)))
 	b.WriteString(strings.Join(m.standupLaneLines(lane, bodyWidth, rows), "\n"))
 	if len(detail) > 0 {
 		b.WriteString("\n\n")
@@ -357,12 +497,17 @@ func (m Model) renderStandup(layout browserLayout) string {
 }
 
 // standupPeopleLine lists everyone in walking order with the focused person
-// highlighted, so the next speaker is always visible.
+// highlighted, so the next speaker is always visible. People with backlog
+// tickets on screen carry their count ("Ann +1") so every backlog ticket
+// counted in the header can be found.
 func (m Model) standupPeopleLine(width int) string {
 	var parts []string
 	used := 0
 	for index, name := range m.standupOrder {
 		label := name
+		if lane, ok := m.standupReport.Lane(name); ok && lane.Backlog > 0 {
+			label += fmt.Sprintf(" +%d", lane.Backlog)
+		}
 		if used+len([]rune(label))+2 > width {
 			parts = append(parts, m.theme.Muted.Render("..."))
 			break
@@ -380,6 +525,9 @@ func (m Model) standupPeopleLine(width int) string {
 func (m Model) standupLaneTitle(lane standup.Lane, width int) string {
 	counts := fmt.Sprintf("%d/%d   %d tickets   %d moved   %d blocked   %d stale",
 		m.standupLane+1, len(m.standupOrder), lane.Total, lane.Moved, lane.Blocked, lane.Stale)
+	if lane.Backlog > 0 {
+		counts += fmt.Sprintf("   %d backlog", lane.Backlog)
+	}
 	return m.theme.PaneTitle.Render(fitLeft(lane.Assignee, max(12, width-len(counts)-2))) + "  " + m.theme.Muted.Render(counts)
 }
 
@@ -437,6 +585,9 @@ func (m Model) standupCardLines(item standup.Item, selected bool, width int) []s
 	cursor := "  "
 	style := m.theme.Text
 	summaryStyle := m.theme.Muted
+	if item.Backlog {
+		style = m.theme.Muted
+	}
 	if selected {
 		cursor = "> "
 		style = m.theme.Selected
@@ -467,6 +618,9 @@ func (m Model) standupCardDetail(width int) []string {
 		return nil
 	}
 	lines := []string{m.theme.Text.Render(truncate(item.Issue.Key+" · "+item.Issue.Status+" · "+item.Issue.Summary, width))}
+	if item.Backlog {
+		lines = append(lines, m.theme.Muted.Render(truncate("Backlog: not in an active sprint", width)))
+	}
 	if item.Blocked {
 		lines = append(lines, m.theme.Error.Render(truncate("Blocked: "+item.BlockedReason, width)))
 	}
@@ -535,6 +689,9 @@ func (m Model) standupSummaryLine() string {
 // meaning readable in plain and monochrome terminals.
 func standupFlags(item standup.Item) string {
 	var flags []string
+	if item.Backlog {
+		flags = append(flags, "BACKLOG")
+	}
 	if item.Moved {
 		flags = append(flags, "MOVED")
 	}

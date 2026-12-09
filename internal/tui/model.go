@@ -887,6 +887,8 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			gitClient: gitworkflow.NewCLIClient(),
 		},
 		detailState: detailState{detailSectionOffset: make(map[string]int)},
+		// Standup shows backlog tickets by default; b hides them for the session.
+		standupState: standupState{standupBacklogShown: true},
 		createState: createState{
 			createIssueTypesCache: newJiraCache[[]jira.CreateIssueType](createIssueTypesCacheRetentionTTL),
 			createFieldsCache:     newJiraCache[[]jira.CreateField](createFieldsCacheRetentionTTL),

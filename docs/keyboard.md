@@ -91,6 +91,7 @@ uses `j`/`k` to select a recommendation, `enter` to apply it, `s` to skip it, an
 | `h/l` | Move between columns |
 | `j/k` | Move selected ticket |
 | `s` | Shuffle people |
+| `b` | Hide or show backlog tickets (shown by default) in progress or with a status change in the window but not in an active sprint |
 | `enter` | Open ticket detail |
 | `r` | Reload |
 | `esc` | Return to issue list |

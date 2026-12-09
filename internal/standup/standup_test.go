@@ -568,3 +568,145 @@ func TestShuffleReordersPeopleAndKeepsUnassignedLast(t *testing.T) {
 		t.Fatalf("single person = %v", got)
 	}
 }
+
+func TestBacklogJQLWithTeamExcludesActiveSprints(t *testing.T) {
+	now := at(8, 10, 0)
+	request := LoadRequest{ProjectKey: "PROJ", TeamFieldID: "customfield_10001", TeamID: "10010", Since: now.Add(-24 * time.Hour), Now: now}
+
+	got, err := BacklogJQL(request)
+	if err != nil {
+		t.Fatalf("BacklogJQL() error = %v", err)
+	}
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	if got != want {
+		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
+	}
+}
+
+func TestBacklogJQLWithoutTeamUsesProject(t *testing.T) {
+	now := at(7, 9, 30)
+	request := LoadRequest{ProjectKey: "PROJ", Since: WindowStart(now, DefaultWindow), Now: now}
+
+	got, err := BacklogJQL(request)
+	if err != nil {
+		t.Fatalf("BacklogJQL() error = %v", err)
+	}
+	// Monday 09:30 reaches back to Friday 09:30: 72 hours of wall time.
+	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-4320m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	if got != want {
+		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
+	}
+}
+
+func TestBacklogJQLWithoutScopeRefusesToSearchEverything(t *testing.T) {
+	if _, err := BacklogJQL(LoadRequest{Since: at(8, 9, 0), Now: at(8, 10, 0)}); !errors.Is(err, ErrNoBacklogScope) {
+		t.Fatalf("BacklogJQL() error = %v, want ErrNoBacklogScope", err)
+	}
+}
+
+func TestLoadBacklogSearchesWithWindowStart(t *testing.T) {
+	now := at(8, 10, 0)
+	since := now.Add(-24 * time.Hour)
+	client := &fakeClient{issues: []jira.StandupIssue{inProgress("PROJ-9", "Ann Example", now)}}
+
+	issues, err := LoadBacklog(context.Background(), client, LoadRequest{ProjectKey: "PROJ", Since: since, Now: now})
+	if err != nil || len(issues) != 1 {
+		t.Fatalf("LoadBacklog() = %v, %v", issues, err)
+	}
+	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	if client.jql != want || !client.since.Equal(since) || client.boardID != 0 {
+		t.Fatalf("search jql=%q since=%s board=%d", client.jql, client.since, client.boardID)
+	}
+}
+
+func TestBuildAddsMovedBacklogTicketsMarked(t *testing.T) {
+	now := at(8, 10, 0)
+	sprint := []jira.StandupIssue{inProgress("PROJ-1", "Ann Example", at(8, 8, 0))}
+	moved := withStatusChange(inProgress("PROJ-7", "Ann Example", at(7, 9, 0)), at(8, 9, 0), "To Do", "In Progress")
+	rankOnly := withRankChange(withStatus(inProgress("PROJ-8", "Bob Example", at(1, 9, 0)), "1", "To Do", "new"), at(8, 9, 0))
+	duplicate := withStatusChange(inProgress("PROJ-1", "Ann Example", at(8, 8, 0)), at(8, 9, 0), "To Do", "In Progress")
+	epic := withStatusChange(inProgress("PROJ-20", "Ann Example", at(7, 9, 0)), at(8, 9, 0), "To Do", "In Progress")
+	epic.IssueType = "Epic"
+
+	report := Build(sprint, Options{Now: now, Backlog: []jira.StandupIssue{moved, rankOnly, duplicate, epic}})
+
+	if report.Backlog != 1 {
+		t.Fatalf("report.Backlog = %d, want 1", report.Backlog)
+	}
+	if !reflect.DeepEqual(laneNames(report), []string{"Ann Example"}) {
+		t.Fatalf("lanes = %v (rank-only backlog ticket must not add a lane)", laneNames(report))
+	}
+	lane := findLane(t, report, "Ann Example")
+	if lane.Total != 2 || lane.Backlog != 1 {
+		t.Fatalf("lane total=%d backlog=%d", lane.Total, lane.Backlog)
+	}
+	if !findItem(t, report, "PROJ-7").Backlog || findItem(t, report, "PROJ-1").Backlog {
+		t.Fatal("only the backlog ticket should be marked backlog")
+	}
+}
+
+func TestBuildWithoutBacklogIsUnchanged(t *testing.T) {
+	now := at(8, 10, 0)
+	report := Build([]jira.StandupIssue{inProgress("PROJ-1", "Ann Example", at(8, 8, 0))}, Options{Now: now})
+	if report.Backlog != 0 || findItem(t, report, "PROJ-1").Backlog {
+		t.Fatalf("report without backlog = %#v", report)
+	}
+}
+
+func withFieldEdit(issue jira.StandupIssue, when time.Time, fields ...string) jira.StandupIssue {
+	items := make([]jira.ChangeItem, 0, len(fields))
+	for _, field := range fields {
+		items = append(items, jira.ChangeItem{Field: field, To: "edited"})
+	}
+	issue.History = append(issue.History, jira.ChangeHistory{Author: "A Product Owner", Created: when, Items: items})
+	if when.After(issue.Updated) {
+		issue.Updated = when
+	}
+	return issue
+}
+
+func TestBuildBacklogKeepsDevWorkAndDropsRefinement(t *testing.T) {
+	now := at(8, 10, 0)
+	toDo := func(key string, assignee string) jira.StandupIssue {
+		return withStatus(inProgress(key, assignee, at(1, 9, 0)), "1", "To Do", "new")
+	}
+	// Kept: a dev finished a backlog ticket inside the window.
+	finished := withStatus(withStatusChange(inProgress("PROJ-30", "Ann Example", at(1, 9, 0)), at(8, 9, 0), "In Progress", "Done"), "3", "Done", "done")
+	// Kept: in progress now, with only a comment inside the window.
+	commented := inProgress("PROJ-31", "Ann Example", at(8, 9, 30))
+	// Dropped: refinement and planning edits on To Do tickets.
+	refined := withFieldEdit(toDo("PROJ-32", "Bob Example"), at(8, 9, 0), "description", "Story Points", "labels")
+	removedFromSprint := withFieldEdit(toDo("PROJ-33", "Cid Example"), at(8, 9, 0), "Sprint")
+	unassignedRefined := withFieldEdit(toDo("PROJ-34", ""), at(8, 9, 0), "summary")
+	ranked := withRankChange(toDo("PROJ-35", "Bob Example"), at(8, 9, 0))
+	commentOnly := toDo("PROJ-36", "Bob Example")
+	commentOnly.Updated = at(8, 9, 0)
+	// Dropped: a status change before the window does not count.
+	oldMove := withStatus(withStatusChange(inProgress("PROJ-37", "Bob Example", at(1, 9, 0)), at(5, 9, 0), "In Progress", "Done"), "3", "Done", "done")
+
+	report := Build(nil, Options{Now: now, Backlog: []jira.StandupIssue{
+		finished, commented, refined, removedFromSprint, unassignedRefined, ranked, commentOnly, oldMove,
+	}})
+
+	if !reflect.DeepEqual(laneNames(report), []string{"Ann Example"}) {
+		t.Fatalf("lanes = %v, want only Ann's dev work", laneNames(report))
+	}
+	if report.Backlog != 2 || !findItem(t, report, "PROJ-30").Backlog || !findItem(t, report, "PROJ-31").Backlog {
+		t.Fatalf("report.Backlog = %d, want PROJ-30 and PROJ-31", report.Backlog)
+	}
+}
+
+func TestBuildBacklogKeepsInProgressTicketUntouchedDuringWindow(t *testing.T) {
+	now := at(8, 10, 0)
+	started := withStatusChange(inProgress("PROJ-90", "Ann Example", at(1, 9, 0)), at(6, 9, 0), "To Do", "In Progress")
+
+	report := Build(nil, Options{Now: now, Backlog: []jira.StandupIssue{started}})
+
+	item := findItem(t, report, "PROJ-90")
+	if !item.Backlog || item.Moved {
+		t.Fatalf("PROJ-90 backlog=%v moved=%v, want an unmoved backlog card", item.Backlog, item.Moved)
+	}
+	if !reflect.DeepEqual(laneNames(report), []string{"Ann Example"}) {
+		t.Fatalf("lanes = %v", laneNames(report))
+	}
+}

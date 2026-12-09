@@ -1023,6 +1023,8 @@ type fakeIssueSearcher struct {
 	standupJQLs               []string
 	boardColumns              []jira.BoardColumn
 	standupErr                error
+	standupBacklogIssues      []jira.StandupIssue
+	standupBacklogErr         error
 	err                       error
 }
 
@@ -1032,6 +1034,12 @@ func (f *fakeIssueSearcher) GetBoardColumns(_ context.Context, _ int) ([]jira.Bo
 
 func (f *fakeIssueSearcher) SearchStandupIssues(_ context.Context, jql string, _ time.Time, _ int) ([]jira.StandupIssue, error) {
 	f.standupJQLs = append(f.standupJQLs, jql)
+	if strings.Contains(jql, "sprint is EMPTY") {
+		if f.standupBacklogErr != nil {
+			return nil, f.standupBacklogErr
+		}
+		return append([]jira.StandupIssue(nil), f.standupBacklogIssues...), nil
+	}
 	if f.standupErr != nil {
 		return nil, f.standupErr
 	}
