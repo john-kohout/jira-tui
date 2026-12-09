@@ -115,6 +115,17 @@ const standupPageTwoJSON = `{
 				"updated": "2026-11-01T08:00:00.000-0500"
 			},
 			"changelog": {"startAt": 0, "maxResults": 1, "total": 300, "histories": []}
+		},
+		{
+			"key": "PROJ-4",
+			"fields": {
+				"summary": "Stuck with long history",
+				"status": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}},
+				"updated": "2026-11-20T08:00:00.000-0500"
+			},
+			"changelog": {"startAt": 0, "maxResults": 1, "total": 120, "histories": [
+				{"created": "2026-01-02T09:00:00.000-0500", "items": [{"field": "summary"}]}
+			]}
 		}
 	]
 }`
@@ -128,6 +139,10 @@ func standupConnector() *routedRESTConnector {
 		{match: "issue/PROJ-2/changelog?startAt=50&maxResults=100", body: `{"startAt": 50, "maxResults": 100, "total": 150, "isLast": true, "values": [
 			{"author": {"displayName": "Bob Example"}, "created": "2026-12-08T08:00:00.000-0500",
 			 "items": [{"field": "status", "fromString": "In Progress", "toString": "In Review"}]}
+		]}`},
+		{match: "issue/PROJ-4/changelog?maxResults=1", body: `{"startAt": 0, "maxResults": 1, "total": 120, "values": []}`},
+		{match: "issue/PROJ-4/changelog?startAt=20&maxResults=100", body: `{"startAt": 20, "maxResults": 100, "total": 120, "isLast": true, "values": [
+			{"created": "2026-11-20T08:00:00.000-0500", "items": [{"field": "status", "fromString": "To Do", "toString": "In Progress"}]}
 		]}`},
 	}}
 }
@@ -155,7 +170,10 @@ func TestSearchStandupIssuesExpandsChangelogAndFlags(t *testing.T) {
 		t.Fatalf("second search %q should continue from the page token", searches[1])
 	}
 
-	if got := []string{issues[0].Key, issues[1].Key, issues[2].Key}; len(issues) != 3 || !reflect.DeepEqual(got, []string{"PROJ-1", "PROJ-2", "PROJ-3"}) {
+	if len(issues) != 4 {
+		t.Fatalf("issues = %#v", issues)
+	}
+	if got := []string{issues[0].Key, issues[1].Key, issues[2].Key, issues[3].Key}; !reflect.DeepEqual(got, []string{"PROJ-1", "PROJ-2", "PROJ-3", "PROJ-4"}) {
 		t.Fatalf("issues = %#v", issues)
 	}
 	first := issues[0]
@@ -181,6 +199,13 @@ func TestSearchStandupIssuesExpandsChangelogAndFlags(t *testing.T) {
 	}
 	if calls := rest.callsContaining("issue/PROJ-3/changelog"); len(calls) != 0 {
 		t.Fatalf("PROJ-3 was not updated since the window and must not fetch its changelog: %v", calls)
+	}
+	stuck := issues[3]
+	if calls := rest.callsContaining("issue/PROJ-4/changelog?startAt=20"); len(calls) != 1 {
+		t.Fatalf("in-progress PROJ-4 needs its newest changelog page for the stale clock even when not updated since the window: %v", rest.calls)
+	}
+	if len(stuck.History) != 1 || stuck.History[0].Items[0].To != "In Progress" {
+		t.Fatalf("PROJ-4 truncated changelog should be replaced by its newest page: %#v", stuck.History)
 	}
 
 	if _, err := client.SearchStandupIssues(context.Background(), "sprint = 42", since, 0); err != nil {

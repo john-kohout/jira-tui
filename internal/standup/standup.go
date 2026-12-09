@@ -18,7 +18,8 @@ const (
 	// DefaultWindow is how far back "moved" looks, counted in weekday time.
 	DefaultWindow = 24 * time.Hour
 	// DefaultStaleDays is how many weekdays an in-progress ticket may sit
-	// without activity other than a Rank reorder before it is flagged stale.
+	// after its last Jira update (its last field change, if that update was a
+	// Rank reorder) before it is flagged stale.
 	DefaultStaleDays = 2
 	// DefaultMaxResults bounds one standup load.
 	DefaultMaxResults = 200
