@@ -199,7 +199,7 @@ jql = "project = ABC AND sprint in openSprints() AND resolution = Unresolved ORD
 #   jql = "filter = <board filter id> AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
 # With only a team set, the generated view is scoped by the team field:
 #   jql = "project = ABC AND cf[10001] = 17 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
-# and a "My Team" view follows it:
+# Whenever a team is set (with or without a board), a "My Team" view follows it:
 #   jql = "project = ABC AND cf[10001] = 17 AND resolution = Unresolved ORDER BY updated DESC"
 
 [[views.saved]]
