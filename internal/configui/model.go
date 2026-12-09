@@ -946,15 +946,19 @@ func (m Model) configFromFields() (config.Config, error) {
 }
 
 // viewsForSave keeps the saved views the editor was opened with. Views are
-// generated only when there are none, or when the default project changed
-// and every view is still an unedited built-in for the old project, so no
-// user-written view is ever lost.
+// generated only when there are none, or when the default project or an
+// already set team changed and every view is still an unedited built-in for
+// the old scope, so no user-written view is ever lost. Adding a team where
+// there was none is left to the TUI's view update offer.
 func (m Model) viewsForSave(cfg config.Config) ([]config.IssueView, string) {
-	projectChanged := !strings.EqualFold(strings.TrimSpace(cfg.DefaultProject), strings.TrimSpace(m.viewScope.Project))
-	if len(m.views) > 0 && !(projectChanged && m.allViewsAreBuiltIn()) {
+	next := config.ViewScopeFromConfig(cfg)
+	oldTeam := config.TeamClauseJQL(m.viewScope.TeamFieldID, m.viewScope.TeamID)
+	scopeChanged := !strings.EqualFold(strings.TrimSpace(next.Project), strings.TrimSpace(m.viewScope.Project)) ||
+		(oldTeam != "" && oldTeam != config.TeamClauseJQL(next.TeamFieldID, next.TeamID))
+	if len(m.views) > 0 && !(scopeChanged && m.allViewsAreBuiltIn()) {
 		return append([]config.IssueView(nil), m.views...), m.activeView
 	}
-	views := config.BuiltInViews(config.ViewScopeFromConfig(cfg))
+	views := config.BuiltInViews(next)
 	if len(views) == 0 {
 		return nil, ""
 	}

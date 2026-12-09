@@ -680,3 +680,33 @@ func TestConfigEditorRegeneratesBoardScopedBuiltInsForANewProject(t *testing.T) 
 		}
 	}
 }
+
+func TestConfigEditorRegeneratesTeamScopedBuiltInsForANewTeam(t *testing.T) {
+	cfg := savedViewsTestConfig(nil, "Assigned")
+	cfg.DefaultTeamFieldID = "customfield_10001"
+	cfg.DefaultTeamID = "17"
+	cfg.Views = config.BuiltInViews(config.ViewScopeFromConfig(cfg))
+	model := NewModel("/tmp/jira.toml", cfg, nil)
+	setFieldForTest(&model, "Default Team ID", "18")
+
+	saved, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	want := map[string]string{
+		"Current Sprint": "project = ABC AND cf[10001] = 18 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC",
+		"My Team":        "project = ABC AND cf[10001] = 18 AND resolution = Unresolved ORDER BY updated DESC",
+	}
+	for _, view := range saved.Views {
+		if strings.Contains(view.JQL, "= 17") {
+			t.Fatalf("view %q kept the old team: %q", view.Name, view.JQL)
+		}
+		if jql, ok := want[view.Name]; ok && view.JQL != jql {
+			t.Fatalf("%s = %q, want %q", view.Name, view.JQL, jql)
+		}
+		delete(want, view.Name)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing views: %v", want)
+	}
+}
