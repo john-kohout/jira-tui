@@ -46,7 +46,7 @@ type sprintActionMenuItem struct {
 // to queries.default_board_id so a write can never land on an unintended board.
 func (m Model) openSprintActions() Model {
 	if m.defaultBoardID <= 0 {
-		m.detailNotice = "Set Default Board ID in jira config to close, start, or edit sprints from the app."
+		m.detailNotice = "Set Default Board ID in jira config to use sprint actions."
 		return m
 	}
 	if len(m.planningOpenSprints()) == 0 {
@@ -239,7 +239,7 @@ func (m Model) buildSprintWriteRequest() (*worker.SprintWriteRequest, error) {
 		if len(request.IncompleteIssueKeys) > 0 && request.Destination == worker.SprintMoveToNextSprint {
 			next, ok := m.nextFutureSprint(m.sprintActionSprint.ID)
 			if !ok {
-				return nil, errors.New("no future sprint to move incomplete issues into; choose Backlog")
+				return nil, errors.New("no future sprint; choose Backlog")
 			}
 			request.DestinationSprint = next
 		}
@@ -531,7 +531,7 @@ func sprintErrorMessage(err error, boardID int) string {
 		return ""
 	}
 	if errors.Is(err, jira.ErrSprintPermission) {
-		return fmt.Sprintf("Jira denied this sprint request. Your account needs the Manage Sprints permission on board %d's project (ask a Jira admin). Details: %s", boardID, err.Error())
+		return fmt.Sprintf("Jira denied this request; Manage Sprints permission is needed on board %d. Details: %s", boardID, err.Error())
 	}
 	return err.Error()
 }
@@ -572,7 +572,7 @@ func (m Model) sprintActionErrorText() string {
 		message = "Sprint write failed: " + message
 	}
 	if partial := m.sprintActionPartial; partial != nil && len(partial.MovedIssueKeys) > 0 {
-		message += fmt.Sprintf(" Before the failure, %d %s moved to %s; the sprint is not closed yet.", len(partial.MovedIssueKeys), pluralWord(len(partial.MovedIssueKeys), "issue was", "issues were"), sprintDestinationLabel(partial.Destination, partial.DestinationSprint))
+		message += fmt.Sprintf(" %d %s moved to %s; sprint not closed.", len(partial.MovedIssueKeys), pluralWord(len(partial.MovedIssueKeys), "issue was", "issues were"), sprintDestinationLabel(partial.Destination, partial.DestinationSprint))
 	}
 	return message
 }
@@ -592,10 +592,9 @@ func sprintActionTitle(action worker.SprintAction) string {
 
 func (m Model) renderSprintActionMenu(width int) ([]string, string) {
 	items := m.sprintActionMenu()
-	lines := []string{m.theme.Muted.Render("Every sprint write shows a review screen before anything is sent to Jira.")}
-	lines = append(lines, "")
+	lines := []string{}
 	if len(items) == 0 {
-		lines = append(lines, m.detailEmptyState("No sprint actions are available for this board.", width))
+		lines = append(lines, m.detailEmptyState("No sprint actions for this board.", width))
 		return lines, "esc close"
 	}
 	cursor := clamp(m.sprintActionMenuIndex, 0, len(items)-1)
@@ -719,7 +718,7 @@ func (m Model) renderSprintActionReview(width int) ([]string, string) {
 		add("Dates:", fmt.Sprintf("%s to %s (%d days)", request.Start.StartDate.Format(sprintDateLayout), request.Start.EndDate.Format(sprintDateLayout), days))
 		add("Goal:", displayValue(request.Start.Goal, "(none)"))
 		if active, ok := firstSprintWithState(m.planningOpenSprints(), "active"); ok {
-			lines = append(lines, "", m.theme.Warning.Render(wrapText(sprintDisplayName(active)+" is still active. Jira rejects a second active sprint unless parallel sprints are enabled; close it first.", width)))
+			lines = append(lines, "", m.theme.Warning.Render(wrapText(sprintDisplayName(active)+" is still active; close it first.", width)))
 		}
 	case worker.SprintActionGoal:
 		add("Sprint:", fmt.Sprintf("%s (sprint %d)", sprintDisplayName(request.Sprint), request.Sprint.ID))
@@ -747,19 +746,19 @@ func sprintSubmittingLabel(action worker.SprintAction) string {
 
 func planningBindings() []keyBinding {
 	return []keyBinding{
-		{Keys: []string{"<", ">"}, FooterKey: "</>", Label: "sprint", Description: "Choose which open sprint the Planning layout breaks down by assignee.", Group: "Planning", Footer: true},
-		{Keys: []string{"S"}, Label: "sprint actions", Description: "Close the active sprint, start the next sprint, or edit a sprint goal (board from Default Board ID). Every write is reviewed before it is sent.", Group: "Planning", Footer: true},
+		{Keys: []string{"<", ">"}, FooterKey: "</>", Label: "sprint", Description: "Choose the sprint to plan.", Group: "Planning", Footer: true},
+		{Keys: []string{"S"}, Label: "sprint actions", Description: "Close, start, or set the goal of a sprint.", Group: "Planning", Footer: true},
 	}
 }
 
 func sprintActionBindings() []keyBinding {
 	return []keyBinding{
-		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "select", Description: "Choose a sprint action or the destination for incomplete issues.", Group: "Sprint Actions", Footer: true},
+		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "select", Description: "Choose an action or close destination.", Group: "Sprint Actions", Footer: true},
 		{Keys: []string{"tab", "shift+tab"}, FooterKey: "tab", Label: "field", Description: "Move between sprint name, dates, and goal.", Group: "Sprint Actions"},
-		{Keys: []string{"enter"}, Label: "review", Description: "Choose the action, or review the write before sending it.", Group: "Sprint Actions", Footer: true},
-		{Keys: []string{"y"}, Label: "confirm", Description: "On the review screen, send the sprint write to Jira.", Group: "Sprint Actions", Footer: true},
-		{Keys: []string{"n"}, Label: "edit", Description: "On the review screen, return to the form without writing.", Group: "Sprint Actions"},
-		{Keys: []string{"esc"}, Label: "back", Description: "Go back a step, or close sprint actions without writing.", Group: "Sprint Actions", Footer: true},
+		{Keys: []string{"enter"}, Label: "review", Description: "Choose, or open the review.", Group: "Sprint Actions", Footer: true},
+		{Keys: []string{"y"}, Label: "confirm", Description: "Send the reviewed write to Jira.", Group: "Sprint Actions", Footer: true},
+		{Keys: []string{"n"}, Label: "edit", Description: "Return to the form without writing.", Group: "Sprint Actions"},
+		{Keys: []string{"esc"}, Label: "back", Description: "Go back or close without writing.", Group: "Sprint Actions", Footer: true},
 	}
 }
 

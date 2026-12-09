@@ -145,7 +145,7 @@ func firstSprintWithState(sprints []jira.Sprint, state string) (jira.Sprint, boo
 func (m *Model) cyclePlannedSprint(delta int) {
 	sprints := m.planningOpenSprints()
 	if len(sprints) == 0 {
-		m.detailNotice = "No active or future sprints loaded for the planning board."
+		m.detailNotice = "No active or future sprints for the planning board."
 		return
 	}
 	current, _ := m.plannedSprint()
