@@ -155,16 +155,6 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 - `z` collapses or expands loaded descendants locally.
 - `o`/`O` cycles local sort order while preserving parent/child grouping where possible.
 
-### Standup
-
-- `S` on the issue list, or `jira standup` from the shell, opens a read-only standup for the
-  configured team's active sprint: what moved since the previous weekday, grouped by person, plus
-  each person's remaining in-progress work.
-- Tickets are flagged `BLOCKED` (Jira Flagged field or an open `is blocked by` link) and `STALE`
-  (in progress with no update for `standup.stale_days` weekdays, default 2).
-- `enter` opens the ticket detail and `esc` returns to the standup. See
-  [Run Daily Standup](docs/workflows.md#run-daily-standup).
-
 ### Query And Views
 
 - `/` opens direct JQL and AI-assisted JQL generation.
@@ -279,7 +269,6 @@ For a fuller reference grouped by screen, see [docs/keyboard.md](docs/keyboard.m
 | `/` | Query modal |
 | `v` | Save current query as a view |
 | `n` | Create ticket |
-| `S` | Team standup |
 | `.` | Ticket Actions |
 | `x`, `X` | Load child issues |
 | `z` | Collapse or expand loaded descendants |

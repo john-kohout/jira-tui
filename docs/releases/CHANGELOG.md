@@ -4,10 +4,7 @@ All notable changes to this project should be recorded here.
 
 ## Unreleased
 
-- Added a read-only Standup screen (`S` on the issue list, or `jira standup`) for the configured
-  team's active sprint: what moved since the previous weekday grouped by person, each person's
-  remaining in-progress work, and `BLOCKED`/`STALE` flags. `standup.stale_days` (default 2) sets the
-  stale threshold; weekends are not counted.
+- Added a Standup screen (`S`, `jira standup`) for the team's active sprint.
 - Added `[keys] submit` to rebind the `ctrl+s` submit key.
 
 - Added a local AI provider selector so enabled draft/review workflows can run through either the
