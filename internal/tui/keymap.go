@@ -48,6 +48,8 @@ const (
 	keyContextToil           keyContext = "Create Toil"
 	keyContextQuery          keyContext = "Query"
 	keyContextStandup        keyContext = "Standup"
+	keyContextPlanning       keyContext = "Issue Planning"
+	keyContextSprintActions  keyContext = "Sprint Actions"
 )
 
 type keyBinding struct {
@@ -102,6 +104,8 @@ func activeKeyContext(m Model) keyContext {
 		return keyContextBugReport
 	case m.toilOpen:
 		return keyContextToil
+	case m.sprintActionOpen:
+		return keyContextSprintActions
 	case m.createOpen:
 		return keyContextCreate
 	case m.mode == modeComment:
@@ -138,6 +142,8 @@ func activeKeyContext(m Model) keyContext {
 		return keyContextComments
 	case m.mode == modeDetail:
 		return keyContextDetail
+	case m.mode == modeTable && m.issueLayout == issueLayoutPlanning:
+		return keyContextPlanning
 	default:
 		return keyContextTable
 	}
@@ -208,6 +214,10 @@ func keyBindings(context keyContext) []keyBinding {
 		bindings = append(bindings, createBindings()...)
 	case keyContextToil:
 		bindings = append(bindings, toilBindings()...)
+	case keyContextPlanning:
+		bindings = append(bindings, planningTableBindings()...)
+	case keyContextSprintActions:
+		bindings = append(bindings, sprintActionBindings()...)
 	case keyContextQuery:
 		bindings = append(bindings, queryBindings()...)
 	case keyContextStandup:
@@ -226,7 +236,7 @@ func globalBindings(context keyContext) []keyBinding {
 			{Keys: []string{"ctrl+c"}, Label: "quit", Description: "Quit Jira.", Group: "Global"},
 		}
 	}
-	if context == keyContextToil {
+	if context == keyContextToil || context == keyContextSprintActions {
 		return []keyBinding{
 			{Keys: []string{"?"}, Label: "help", Description: "Open the keyboard help screen.", Group: "Global", Footer: true},
 			{Keys: []string{"ctrl+c"}, Label: "quit", Description: "Quit Jira.", Group: "Global"},

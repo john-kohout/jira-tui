@@ -112,9 +112,9 @@ OS secret store: macOS Keychain, Windows Credential Manager, or Linux Secret Ser
 plaintext `api_token` values still load and are migrated the next time `jira config` saves.
 
 The config editor also includes saved views, profiles, runtime settings, Agile board selection for
-Sprint Actions, the default Jira Team settings, appearance skins,
-appearance colors, display symbol mode, persistent notifications, optional system notifications,
-the default Git branch template used by Start Work, and the submit key. Built-in skins are
+Sprint Actions, sprint capacity points for the Planning layout, the default Jira Team settings,
+appearance skins, appearance colors, display symbol mode, persistent notifications, optional system
+notifications, the default Git branch template used by Start Work, and the submit key. Built-in skins are
 `default`, `focus`, `ops`, and `high-contrast`; each skin carries matching colors, status/priority
 emphasis, and issue icons. `display.symbol_mode` can still override the skin icon style.
 
@@ -150,6 +150,10 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 - Saved views for assigned work, created/reported work, project open work, current sprint, watched
   issues, and epics.
 - `L` switches local layouts: Lanes, Table, Workbench, and Planning where sprint metadata is useful.
+  Planning shows committed story points per sprint, a per-assignee breakdown, and committed vs
+  capacity when `queries.sprint_capacity_points` is set. Press `S` there to close the active sprint
+  (moving incomplete issues to the next sprint or the backlog), start the next sprint, or edit a
+  sprint goal on the `queries.default_board_id` board, each after a review screen.
 - `f` toggles the local active-ticket filter without changing JQL or cached issue data.
 - `x` loads open children for the focused parent; `X` loads all children, including resolved work.
 - `z` collapses or expands loaded descendants locally.
@@ -265,6 +269,8 @@ For a fuller reference grouped by screen, see [docs/keyboard.md](docs/keyboard.m
 | `esc` | Back or cancel |
 | `r` | Refresh issues |
 | `L` | Switch issue-list layout |
+| `<`, `>` | Planning layout: choose the sprint to plan |
+| `S` | Planning layout: close, start, or set the goal of a sprint |
 | `f` | Toggle active-ticket filter |
 | `/` | Query modal |
 | `v` | Save current query as a view |

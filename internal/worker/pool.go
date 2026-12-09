@@ -48,6 +48,8 @@ const (
 	KindGetBoards           Kind = "get_boards"
 	KindGetBoardSprints     Kind = "get_board_sprints"
 	KindMoveIssuesToSprint  Kind = "move_issues_to_sprint"
+	KindGetSprintPlanning   Kind = "get_sprint_planning"
+	KindSprintWrite         Kind = "sprint_write"
 	KindGetIssueLinkTypes   Kind = "get_issue_link_types"
 	KindCreateIssueLink     Kind = "create_issue_link"
 	KindDeleteIssueLink     Kind = "delete_issue_link"
@@ -97,6 +99,12 @@ type JiraClient interface {
 	GetBoards(ctx context.Context, projectKey string, startAt, maxResults int) (jira.BoardPage, error)
 	GetBoardSprints(ctx context.Context, boardID int, states []string, startAt, maxResults int) (jira.SprintPage, error)
 	MoveIssuesToSprint(ctx context.Context, sprintID int, issueKeys []string) error
+	MoveIssuesToBacklog(ctx context.Context, issueKeys []string) error
+	GetStoryPointsField(ctx context.Context, boardID int) (jira.EstimationField, error)
+	GetSprintIssues(ctx context.Context, sprintID int, pointsFieldID string) ([]jira.SprintIssue, error)
+	StartSprint(ctx context.Context, sprintID int, request jira.StartSprintRequest) (jira.Sprint, error)
+	CloseSprint(ctx context.Context, sprintID int) (jira.Sprint, error)
+	UpdateSprintGoal(ctx context.Context, sprintID int, goal string) (jira.Sprint, error)
 	SearchBoardIssues(ctx context.Context, boardID int, jql string, maxResults int) ([]jira.Issue, error)
 	GetIssueLinkTypes(ctx context.Context) ([]jira.IssueLinkType, error)
 	CreateIssueLink(ctx context.Context, request jira.CreateIssueLinkRequest) error
@@ -144,6 +152,8 @@ type Request struct {
 	GetBoards           *GetBoardsRequest
 	GetBoardSprints     *GetBoardSprintsRequest
 	MoveIssuesToSprint  *MoveIssuesToSprintRequest
+	GetSprintPlanning   *GetSprintPlanningRequest
+	SprintWrite         *SprintWriteRequest
 	GetIssueLinkTypes   *GetIssueLinkTypesRequest
 	CreateIssueLink     *CreateIssueLinkRequest
 	DeleteIssueLink     *DeleteIssueLinkRequest
@@ -385,6 +395,8 @@ type Result struct {
 	GetBoards           *GetBoardsResult
 	GetBoardSprints     *GetBoardSprintsResult
 	MoveIssuesToSprint  *MoveIssuesToSprintResult
+	GetSprintPlanning   *GetSprintPlanningResult
+	SprintWrite         *SprintWriteResult
 	GetIssueLinkTypes   *GetIssueLinkTypesResult
 	CreateIssueLink     *CreateIssueLinkResult
 	DeleteIssueLink     *DeleteIssueLinkResult
@@ -995,6 +1007,10 @@ func (p *Pool) handle(request Request) Result {
 		return p.handleGetBoardSprints(request)
 	case KindMoveIssuesToSprint:
 		return p.handleMoveIssuesToSprint(request)
+	case KindGetSprintPlanning:
+		return p.handleGetSprintPlanning(request)
+	case KindSprintWrite:
+		return p.handleSprintWrite(request)
 	case KindGetIssueLinkTypes:
 		return p.handleGetIssueLinkTypes(request)
 	case KindCreateIssueLink:

@@ -943,6 +943,7 @@ func TestRenderFullDetailSeparatesMetadataFromTabs(t *testing.T) {
 }
 
 type fakeIssueSearcher struct {
+	fakeSprintAPI
 	issues                    []jira.Issue
 	searchResults             map[string][]jira.Issue
 	searches                  []string

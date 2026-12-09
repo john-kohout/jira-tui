@@ -46,20 +46,23 @@ type Config struct {
 	DefaultTeamFieldID string
 	DefaultTeamID      string
 	DefaultTeamName    string
-	DefaultJQL         string
-	ActiveView         string
-	Views              []IssueView
-	Theme              Theme
-	Display            Display
-	RefreshInterval    time.Duration
-	RequestTimeout     time.Duration
-	WorkerCount        int
-	QueueSize          int
-	Git                Git
-	Claude             Claude
-	Notifications      Notifications
-	Standup            Standup
-	Keys               Keys
+	// SprintCapacityPoints is the optional story point capacity per sprint used by the
+	// Planning layout. Zero means no capacity is configured and only totals are shown.
+	SprintCapacityPoints float64
+	DefaultJQL           string
+	ActiveView           string
+	Views                []IssueView
+	Theme                Theme
+	Display              Display
+	RefreshInterval      time.Duration
+	RequestTimeout       time.Duration
+	WorkerCount          int
+	QueueSize            int
+	Git                  Git
+	Claude               Claude
+	Notifications        Notifications
+	Standup              Standup
+	Keys                 Keys
 }
 
 // Standup configures the built-in standup screen.
@@ -412,6 +415,7 @@ func SaveWithSecretStore(path string, cfg Config, store secretstore.Store) error
 		Queries: queriesConfig{
 			DefaultProject:     cfg.DefaultProject,
 			DefaultBoardID:     cfg.DefaultBoardID,
+			SprintCapacity:     cfg.SprintCapacityPoints,
 			DefaultTeamFieldID: cfg.DefaultTeamFieldID,
 			DefaultTeamID:      cfg.DefaultTeamID,
 			DefaultTeamName:    cfg.DefaultTeamName,
@@ -562,6 +566,9 @@ func Validate(cfg Config) error {
 	if cfg.DefaultBoardID < 0 {
 		problems = append(problems, "default Jira board ID must be zero or greater")
 	}
+	if cfg.SprintCapacityPoints < 0 {
+		problems = append(problems, "sprint capacity points must be zero or greater")
+	}
 	if cfg.RefreshInterval < 0 {
 		problems = append(problems, "refresh interval cannot be negative")
 	}
@@ -646,12 +653,13 @@ type profileConfig struct {
 }
 
 type queriesConfig struct {
-	DefaultProject     string `toml:"default_project"`
-	DefaultBoardID     int    `toml:"default_board_id"`
-	DefaultTeamFieldID string `toml:"default_team_field_id"`
-	DefaultTeamID      string `toml:"default_team_id"`
-	DefaultTeamName    string `toml:"default_team_name"`
-	DefaultJQL         string `toml:"default_jql"`
+	DefaultProject     string  `toml:"default_project"`
+	DefaultBoardID     int     `toml:"default_board_id"`
+	SprintCapacity     float64 `toml:"sprint_capacity_points"`
+	DefaultTeamFieldID string  `toml:"default_team_field_id"`
+	DefaultTeamID      string  `toml:"default_team_id"`
+	DefaultTeamName    string  `toml:"default_team_name"`
+	DefaultJQL         string  `toml:"default_jql"`
 }
 
 type viewsConfig struct {
@@ -785,6 +793,9 @@ func applyFile(cfg *Config, fileCfg fileConfig, requestedProfile string, store s
 	}
 	if fileCfg.Queries.DefaultBoardID > 0 {
 		cfg.DefaultBoardID = fileCfg.Queries.DefaultBoardID
+	}
+	if fileCfg.Queries.SprintCapacity > 0 {
+		cfg.SprintCapacityPoints = fileCfg.Queries.SprintCapacity
 	}
 	if strings.TrimSpace(fileCfg.Queries.DefaultTeamFieldID) != "" {
 		cfg.DefaultTeamFieldID = strings.TrimSpace(fileCfg.Queries.DefaultTeamFieldID)

@@ -54,7 +54,7 @@ func apiEndpointFamily(kind worker.Kind) string {
 		return "edit_meta"
 	case worker.KindGetCreateIssueTypes, worker.KindGetCreateFields, worker.KindCreateIssue:
 		return "create"
-	case worker.KindGetBoards, worker.KindGetBoardSprints, worker.KindMoveIssuesToSprint, worker.KindGetStandup:
+	case worker.KindGetBoards, worker.KindGetBoardSprints, worker.KindMoveIssuesToSprint, worker.KindGetStandup, worker.KindGetSprintPlanning, worker.KindSprintWrite:
 		return "agile"
 	case worker.KindGetIssueLinkTypes, worker.KindCreateIssueLink, worker.KindDeleteIssueLink:
 		return "issue_link"
@@ -104,6 +104,10 @@ func apiDiagnosticScope(result worker.Result) string {
 			return issueScope(result.MoveIssuesToSprint.IssueKeys[0])
 		}
 		return fmt.Sprintf("sprint:%d", result.MoveIssuesToSprint.Sprint.ID)
+	case result.GetSprintPlanning != nil:
+		return fmt.Sprintf("board:%d", result.GetSprintPlanning.BoardID)
+	case result.SprintWrite != nil:
+		return fmt.Sprintf("sprint:%d", result.SprintWrite.Sprint.ID)
 	case result.CreateIssue != nil:
 		return issueScope(result.CreateIssue.Issue.Key)
 	case result.UpdateSummary != nil:
@@ -187,6 +191,10 @@ func apiDiagnosticMetrics(result worker.Result) string {
 		return countMetric("sprints", len(result.GetBoardSprints.Page.Sprints))
 	case result.MoveIssuesToSprint != nil:
 		return countMetric("issues", len(result.MoveIssuesToSprint.IssueKeys))
+	case result.GetSprintPlanning != nil:
+		return countMetric("sprints", len(result.GetSprintPlanning.Issues))
+	case result.SprintWrite != nil:
+		return fmt.Sprintf("action=%s moved=%d", result.SprintWrite.Action, len(result.SprintWrite.MovedIssueKeys))
 	default:
 		return ""
 	}
@@ -220,7 +228,7 @@ func sanitizeAPIError(err error) string {
 		return "unknown"
 	case strings.Contains(text, "unauthorized") || strings.Contains(text, "401"):
 		return "unauthorized"
-	case strings.Contains(text, "forbidden") || strings.Contains(text, "403"):
+	case strings.Contains(text, "forbidden") || strings.Contains(text, "403") || strings.Contains(text, "permission denied"):
 		return "forbidden"
 	case strings.Contains(text, "not found") || strings.Contains(text, "404"):
 		return "not_found"

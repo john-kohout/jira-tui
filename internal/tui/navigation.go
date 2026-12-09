@@ -51,6 +51,12 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 		m = next
 		cmds = append(cmds, planningCmd)
 	}
+	if m.issueLayout == issueLayoutPlanning {
+		if next, planCmd := m.startSprintPlanLoad(true); planCmd != nil {
+			m = next
+			cmds = append(cmds, planCmd)
+		}
+	}
 	return m, tea.Batch(cmds...)
 }
 
@@ -75,6 +81,9 @@ func (m Model) startPlanningMetadataLoad() (Model, tea.Cmd) {
 func (m Model) activeViewWantsPlanningMetadata() bool {
 	if strings.TrimSpace(m.planningProjectKey) == "" {
 		return false
+	}
+	if m.issueLayout == issueLayoutPlanning {
+		return true
 	}
 	text := strings.ToLower(m.activeViewName() + " " + m.jql)
 	return strings.Contains(text, "sprint")

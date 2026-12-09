@@ -2100,6 +2100,7 @@ func searchRequest(id int) Request {
 }
 
 type fakeIssueSearcher struct {
+	fakeSprintAPI
 	standupIssues             []jira.StandupIssue
 	boardColumns              []jira.BoardColumn
 	columnsBoardID            int
@@ -2604,6 +2605,7 @@ func (f *fakeIssueSearcher) UpdateAssignee(_ context.Context, key string, assign
 }
 
 type blockingIssueSearcher struct {
+	fakeSprintAPI
 	release <-chan struct{}
 	started chan<- struct{}
 }

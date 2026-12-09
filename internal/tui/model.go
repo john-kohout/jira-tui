@@ -625,6 +625,7 @@ type Model struct {
 	uiState
 	aiState
 	standupState
+	sprintPlanningState
 	now func() time.Time
 
 	remainingState
@@ -1051,6 +1052,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.toilOpen {
 			return m.updateToilPaste(msg)
 		}
+		if m.sprintActionOpen {
+			return m.updateSprintActionsPaste(msg)
+		}
 		if m.createOpen {
 			return m.updateCreatePaste(msg)
 		}
@@ -1112,6 +1116,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.toilOpen {
 			return m.updateToilTicket(msg)
+		}
+		if m.sprintActionOpen {
+			return m.updateSprintActions(msg)
 		}
 		if m.claudePlanOpen && msg.String() == "esc" {
 			if m.claudePlanLoading {
@@ -1380,6 +1387,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "T":
 			return m.startToilTicket()
 		case "S":
+			if m.mode == modeTable && m.issueLayout == issueLayoutPlanning {
+				return m.openSprintActions(), nil
+			}
 			if m.mode == modeTable {
 				return m.openStandup()
 			}
@@ -1690,6 +1700,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.issueLayout == issueLayoutWorkbench {
 					return m.startSelectedIssuePrefetch()
 				}
+				if m.issueLayout == issueLayoutPlanning {
+					return m.startPlanningLayoutLoads()
+				}
+				return m, nil
+			}
+		case "<", ">":
+			if m.mode == modeTable && m.issueLayout == issueLayoutPlanning {
+				delta := 1
+				if msg.String() == "<" {
+					delta = -1
+				}
+				m.cyclePlannedSprint(delta)
 				return m, nil
 			}
 		case "home", "g":
@@ -1838,6 +1860,13 @@ func (m Model) render() string {
 
 	if m.toilOpen {
 		b.WriteString(m.renderToilTicket(layout))
+		b.WriteString("\n\n")
+		b.WriteString(m.renderModelFooterHelp(layout))
+		return b.String()
+	}
+
+	if m.sprintActionOpen {
+		b.WriteString(m.renderSprintActions(layout))
 		b.WriteString("\n\n")
 		b.WriteString(m.renderModelFooterHelp(layout))
 		return b.String()

@@ -38,6 +38,26 @@ In the bug report composer, use `ctrl+r` to polish the local draft with Claude w
 | `z` | Collapse or expand loaded descendants |
 | `S` | Open Standup |
 
+### Planning Layout
+
+These keys work in addition to the issue list keys while the `Planning` layout is active.
+
+| Key | Action |
+| --- | --- |
+| `<` / `>` | Choose which open sprint to plan (its per-assignee breakdown is shown) |
+| `S` | Open Sprint Actions: close the active sprint, start the next sprint, or edit a sprint goal |
+
+Sprint Actions dialog:
+
+| Key | Action |
+| --- | --- |
+| `j/k` | Choose an action, or where incomplete issues go when closing |
+| `tab` / `shift+tab` | Move between sprint name, start, end, and goal |
+| `enter` | Choose the action, or open the review screen |
+| `y` | On the review screen, send the write to Jira |
+| `n` | On the review screen, go back to the form without writing |
+| `esc` | Go back a step, or close without writing |
+
 On normal-height terminals, the issue list shows a selected-ticket strip under the view controls
 with the focused key, status, priority, owner, and next `enter open` action.
 The `Status All/Active` chip is local to the loaded list; the header `Filter` line summarizes the

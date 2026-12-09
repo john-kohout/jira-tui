@@ -594,3 +594,38 @@ func TestQueriesSectionEditsDefaultTeam(t *testing.T) {
 		t.Fatalf("edited = %q/%q/%q", next.DefaultTeamFieldID, next.DefaultTeamID, next.DefaultTeamName)
 	}
 }
+
+func TestQueriesSectionEditsSprintCapacityPoints(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.BaseURL = "https://example.atlassian.net"
+	cfg.Email = "person@example.com"
+	cfg.APIToken = "secret"
+	cfg.DefaultProject = "ABC"
+	cfg.DefaultJQL = config.DefaultJQLForProject("ABC")
+	cfg.Views = config.DefaultViews("ABC")
+	cfg.ActiveView = cfg.Views[0].Name
+	cfg.SprintCapacityPoints = 30
+	model := NewModel("/tmp/jira.toml", cfg, nil)
+	model.width = 100
+	model.height = 40
+	model.section = sectionQueries
+
+	view := model.render()
+	if !strings.Contains(view, "Sprint Capacity Points") || !strings.Contains(view, "30") {
+		t.Fatalf("queries section missing sprint capacity:\n%s", view)
+	}
+
+	setFieldForTest(&model, "Sprint Capacity Points", "27.5")
+	next, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if next.SprintCapacityPoints != 27.5 {
+		t.Fatalf("SprintCapacityPoints = %v", next.SprintCapacityPoints)
+	}
+
+	setFieldForTest(&model, "Sprint Capacity Points", "lots")
+	if _, err := model.Config(); err == nil {
+		t.Fatal("expected invalid capacity to be rejected")
+	}
+}

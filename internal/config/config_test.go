@@ -1027,3 +1027,46 @@ func TestSaveWritesDefaultBoardID(t *testing.T) {
 		t.Fatalf("saved config missing default team:\n%s", string(data))
 	}
 }
+
+func TestSprintCapacityPointsRoundTrips(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	secrets := secretstore.NewMemoryStore()
+	cfg := Defaults()
+	cfg.BaseURL = "https://example.atlassian.net"
+	cfg.Email = "person@example.com"
+	cfg.APIToken = "secret"
+	cfg.DefaultProject = "ABC"
+	cfg.DefaultJQL = DefaultJQLForProject("ABC")
+	cfg.SprintCapacityPoints = 32.5
+
+	if err := SaveWithSecretStore(path, cfg, secrets); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if !strings.Contains(string(data), "sprint_capacity_points = 32.5") {
+		t.Fatalf("saved config missing sprint_capacity_points:\n%s", string(data))
+	}
+	loaded, err := Load(LoadOptions{Path: path, SecretStore: secrets})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if loaded.SprintCapacityPoints != 32.5 {
+		t.Fatalf("SprintCapacityPoints = %v", loaded.SprintCapacityPoints)
+	}
+}
+
+func TestValidateRejectsNegativeSprintCapacity(t *testing.T) {
+	cfg := Defaults()
+	cfg.BaseURL = "https://example.atlassian.net"
+	cfg.Email = "person@example.com"
+	cfg.APIToken = "secret"
+	cfg.DefaultProject = "ABC"
+	cfg.SprintCapacityPoints = -1
+	err := Validate(cfg)
+	if err == nil || !strings.Contains(err.Error(), "sprint capacity points") {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}

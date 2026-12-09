@@ -429,6 +429,10 @@ func resultDiagnosticKey(result worker.Result) string {
 			return result.MoveIssuesToSprint.IssueKeys[0]
 		}
 		return fmt.Sprintf("%d", result.MoveIssuesToSprint.Sprint.ID)
+	case result.GetSprintPlanning != nil:
+		return fmt.Sprintf("%d", result.GetSprintPlanning.BoardID)
+	case result.SprintWrite != nil:
+		return fmt.Sprintf("%d", result.SprintWrite.Sprint.ID)
 	case result.CreateIssue != nil:
 		return result.CreateIssue.Issue.Key
 	case result.UpdateSummary != nil:
@@ -465,6 +469,10 @@ func resultDiagnosticMetrics(result worker.Result) string {
 		return fmt.Sprintf("sprints=%d is_last=%t", len(result.GetBoardSprints.Page.Sprints), result.GetBoardSprints.Page.IsLast)
 	case result.MoveIssuesToSprint != nil:
 		return fmt.Sprintf("issues=%d sprint=%d", len(result.MoveIssuesToSprint.IssueKeys), result.MoveIssuesToSprint.Sprint.ID)
+	case result.GetSprintPlanning != nil:
+		return fmt.Sprintf("sprints=%d points_field=%t", len(result.GetSprintPlanning.Issues), result.GetSprintPlanning.PointsField.ID != "")
+	case result.SprintWrite != nil:
+		return fmt.Sprintf("action=%s sprint=%d moved=%d", result.SprintWrite.Action, result.SprintWrite.Sprint.ID, len(result.SprintWrite.MovedIssueKeys))
 	default:
 		return ""
 	}

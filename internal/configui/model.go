@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -110,10 +111,11 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionAccount, label: "Email", value: cfg.Email},
 			{section: sectionAccount, label: "API Token", value: cfg.APIToken, secret: true, help: "Saved tokens are stored in the OS keychain: macOS Keychain, Windows Credential Manager, or Linux Secret Service. The config file keeps only a keyring reference."},
 			{section: sectionQueries, label: "Default Project", value: cfg.DefaultProject},
-			{section: sectionQueries, label: "Default Board ID", value: strconv.Itoa(cfg.DefaultBoardID), help: "Optional Jira Agile board ID used by Sprint ticket actions. Leave 0 to use the first discovered project board."},
+			{section: sectionQueries, label: "Default Board ID", value: strconv.Itoa(cfg.DefaultBoardID), help: "Jira Agile board ID used by Sprint ticket actions and required for Planning layout sprint actions (close, start, goal). With 0, ticket Sprint actions use the first discovered project board."},
 			{section: sectionQueries, label: "Default Team Field ID", value: cfg.DefaultTeamFieldID, help: "Optional Jira custom field that holds the team, such as customfield_10001."},
 			{section: sectionQueries, label: "Default Team ID", value: cfg.DefaultTeamID, help: "Optional team ID used by the standup filter and board checks. Leave empty for no team filter."},
 			{section: sectionQueries, label: "Default Team Name", value: cfg.DefaultTeamName, help: "Optional team name shown in place of the team ID."},
+			{section: sectionQueries, label: "Sprint Capacity Points", value: formatCapacityPoints(cfg.SprintCapacityPoints), help: "Optional story points the team can commit per sprint. The Planning layout compares committed points against it and warns when a sprint is over capacity. Leave 0 to show totals only."},
 			{section: sectionQueries, label: "Default JQL", value: cfg.DefaultJQL},
 			{section: sectionAppearance, label: "Theme", value: themeNameOrDefault(cfg.Theme.Name), options: config.BuiltInThemeNames(), help: "Choose a complete visual system: colors, status emphasis, priority emphasis, and issue icons."},
 			{section: sectionAdvancedColors, label: "Primary", value: cfg.Theme.Primary},
@@ -727,6 +729,16 @@ func (m Model) configFromFields() (config.Config, error) {
 			cfg.DefaultTeamID = value
 		case "Default Team Name":
 			cfg.DefaultTeamName = value
+		case "Sprint Capacity Points":
+			if value == "" {
+				cfg.SprintCapacityPoints = 0
+				break
+			}
+			parsed, err := strconv.ParseFloat(value, 64)
+			if err != nil || parsed < 0 || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+				return config.Config{}, config.ValidationError{Problems: []string{"sprint capacity points must be a number zero or greater"}}
+			}
+			cfg.SprintCapacityPoints = parsed
 		case "Default JQL":
 			cfg.DefaultJQL = value
 		case "Theme":
@@ -1214,4 +1226,11 @@ func clamp(value, low, high int) int {
 		return high
 	}
 	return value
+}
+
+func formatCapacityPoints(points float64) string {
+	if points <= 0 {
+		return "0"
+	}
+	return strconv.FormatFloat(points, 'f', -1, 64)
 }

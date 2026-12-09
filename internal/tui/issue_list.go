@@ -459,6 +459,7 @@ func (m Model) renderPlanningPanel(layout browserLayout) string {
 	if m.planningSprintsErr != nil {
 		lines = append(lines, m.theme.Error.Render("Sprints failed: "+m.planningSprintsErr.Error()))
 	}
+	lines = append(lines, m.renderSprintPlanRows(bodyWidth)...)
 	return m.theme.Panel.Render(strings.Join(lines, "\n"))
 }
 

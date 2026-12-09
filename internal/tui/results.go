@@ -111,6 +111,10 @@ func (m Model) handleWorkerResult(result worker.Result) (Model, tea.Cmd) {
 		return m.handlePlanningSprintsResult(result)
 	case worker.KindMoveIssuesToSprint:
 		return m.handleMoveIssuesToSprintResult(result)
+	case worker.KindGetSprintPlanning:
+		return m.handleSprintPlanningResult(result)
+	case worker.KindSprintWrite:
+		return m.handleSprintWriteResult(result)
 	case worker.KindGetIssueLinkTypes:
 		return m.handleGetIssueLinkTypesResult(result), nil
 	case worker.KindCreateIssueLink:
@@ -267,7 +271,12 @@ func (m Model) handlePlanningSprintsResult(result worker.Result) (Model, tea.Cmd
 	m.planningBoardID = boardID
 	m.planningSprintPages[boardID] = result.GetBoardSprints.Page
 	m.planningSprints[boardID] = result.GetBoardSprints.Page.Sprints
-	return m.startQueuedPlanningSprintLoads()
+	next, cmd := m.startQueuedPlanningSprintLoads()
+	if next.issueLayout == issueLayoutPlanning && boardID == next.sprintPlanningBoardID() {
+		planned, planCmd := next.startSprintPlanLoad(true)
+		return planned, tea.Batch(cmd, planCmd)
+	}
+	return next, cmd
 }
 
 func (m Model) handleMoveIssuesToSprintResult(result worker.Result) (Model, tea.Cmd) {
@@ -302,8 +311,14 @@ func (m Model) handleMoveIssuesToSprintResult(result worker.Result) (Model, tea.
 }
 
 func (m Model) boardIDsForPlanningSprints(boards []jira.Board) []int {
-	ids := make([]int, 0, len(boards))
-	seen := make(map[int]struct{}, len(boards))
+	ids := make([]int, 0, len(boards)+1)
+	seen := make(map[int]struct{}, len(boards)+1)
+	if m.defaultBoardID > 0 {
+		// The configured board drives sprint actions and capacity, so load it first even when
+		// the project board list does not include it.
+		seen[m.defaultBoardID] = struct{}{}
+		ids = append(ids, m.defaultBoardID)
+	}
 	for _, board := range boards {
 		if board.ID <= 0 {
 			continue

@@ -6,10 +6,13 @@ All notable changes to this project should be recorded here.
 
 - Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
 - Added `[keys] submit` to rebind the `ctrl+s` submit key.
-
+- Added committed story points, a per-assignee breakdown, and an optional sprint capacity check
+  (`queries.sprint_capacity_points`, editable in `jira config`) to the Planning layout.
+- Added Planning layout Sprint Actions (`S`) to close the active sprint (moving incomplete issues to
+  the next sprint or the backlog), start a future sprint with name, dates, and goal, and edit a
+  sprint goal, each confirmed on a review screen before anything is written to Jira.
 - Added Default Team Field ID, Default Team ID, and Default Team Name fields to the `jira config`
   editor so the `queries.default_team_*` settings no longer require hand-editing `config.toml`.
-
 - Added a local AI provider selector so enabled draft/review workflows can run through either the
   existing Claude CLI path or `codex exec` in read-only mode.
 

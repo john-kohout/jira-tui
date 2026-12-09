@@ -29,7 +29,8 @@ Press `L` to cycle:
 - `Lanes`: default status-grouped view.
 - `Table`: dense table view.
 - `Workbench`: issue list plus focused context panel on wide terminals.
-- `Planning`: sprint-aware planning layout when Agile metadata is useful.
+- `Planning`: sprint-aware planning layout with committed story points, capacity, and sprint
+  actions. See [Plan A Sprint](#plan-a-sprint).
 
 ## Load Children And Epics
 
@@ -69,6 +70,45 @@ the existing review prompts.
 Sprint Actions use Jira Agile APIs instead of editing the raw Sprint custom field. The active sprint
 is listed first, future sprints follow, and closed sprints are hidden. Set `Default Board ID` in
 `jira config` when a project has multiple boards and you want sprint actions scoped to one board.
+
+## Plan A Sprint
+
+Use the `Planning` layout (press `L` until the layout chip says `Planning`) to plan the next sprint
+and run sprint ceremonies without leaving the app.
+
+The Sprint plan section lists the board's active and future sprints with committed story points,
+issue counts, unestimated issues, and the sprint goal. Story points come from the board's estimation
+field, discovered from Jira metadata (the board configuration, then the Jira field list); if Jira
+has no story point field, the panel shows issue counts only. Sub-tasks are left out of point totals
+because they follow their parent issue.
+
+The sprint being planned defaults to the next future sprint. Press `<` or `>` to plan a different
+open sprint. Its per-assignee breakdown shows points, issue count, and open issues for each person.
+
+Set `Sprint Capacity Points` in `jira config` (`queries.sprint_capacity_points`) to compare
+committed points with the team's capacity. Each sprint then shows `committed / capacity` with the
+points left, and a sprint over capacity is highlighted with how far over it is. Leave it at `0` to
+show totals only.
+
+Sprint Actions (`S`) change sprints on the board set by `Default Board ID` (`queries.default_board_id`).
+They are unavailable until that is configured.
+
+- **Close the active sprint.** The dialog shows how many issues are done and how many are
+  incomplete. Choose whether incomplete issues move to the next future sprint or to the backlog.
+  The app moves them first, then marks the sprint closed.
+- **Start a sprint.** Starts the planned future sprint, or the next one if you are planning the
+  active sprint. Name, start, and end are prefilled: the end date defaults to the board's usual
+  sprint length (taken from the active sprint, otherwise two weeks). Add or change the goal before
+  starting.
+- **Edit the goal** of the sprint being planned.
+
+Every sprint write opens a review screen listing exactly what will change. Nothing is written until
+you press `y`; `n` returns to the form and `esc` cancels. If Jira rejects the write because your
+account lacks the Manage Sprints permission, the review screen says so. If a close fails after some
+issues were already moved, it says how many moved and where.
+
+A typical sprint change: press `S`, close the active sprint and move its incomplete issues to the
+next sprint, then press `S` again, start the next sprint, and set its goal.
 
 ## Set Versions Or Due Date
 
