@@ -447,6 +447,27 @@ func TestSprintWritesRequireExplicitConfirmation(t *testing.T) {
 	}
 }
 
+func TestSprintGoalFormAcceptsQuestionMark(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	model := newPlanningModel(t, searcher, 0)
+
+	next, _ := pressKey(t, model, "S")
+	next, _ = pressKey(t, next, "j")
+	next, _ = pressKey(t, next, "j")
+	next, _ = pressKey(t, next, "enter")
+	if next.sprintActionKind != worker.SprintActionGoal || next.sprintActionStage != sprintActionStageForm {
+		t.Fatalf("expected goal form; kind=%q stage=%v", next.sprintActionKind, next.sprintActionStage)
+	}
+	next = typeText(t, next, "Ship v2?")
+	if next.helpOpen {
+		t.Fatal("? in the goal field must not open help")
+	}
+	if got := next.sprintActionInputValue(0); got != "Ship v2?" {
+		t.Fatalf("goal input = %q, want %q", got, "Ship v2?")
+	}
+}
+
 func (m Model) submitSprintWriteWithoutReviewForTest() bool {
 	_, cmd := m.submitSprintWrite()
 	return cmd != nil
