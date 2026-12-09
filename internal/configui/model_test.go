@@ -550,3 +550,47 @@ func TestQueriesSectionEditsDefaultBoardID(t *testing.T) {
 		t.Fatalf("DefaultBoardID = %d", next.DefaultBoardID)
 	}
 }
+
+func TestQueriesSectionEditsDefaultTeam(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.BaseURL = "https://example.atlassian.net"
+	cfg.Email = "person@example.com"
+	cfg.APIToken = "secret"
+	cfg.DefaultProject = "ABC"
+	cfg.DefaultJQL = config.DefaultJQLForProject("ABC")
+	cfg.Views = config.DefaultViews("ABC")
+	cfg.ActiveView = cfg.Views[0].Name
+	cfg.DefaultTeamFieldID = "customfield_1"
+	cfg.DefaultTeamID = "team-1"
+	cfg.DefaultTeamName = "Alpha"
+	model := NewModel("/tmp/jira.toml", cfg, nil)
+	model.width = 100
+	model.height = 40
+	model.section = sectionQueries
+
+	view := model.render()
+	for _, want := range []string{"Default Team Field ID", "customfield_1", "Default Team ID", "team-1", "Default Team Name", "Alpha"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("queries section missing %q:\n%s", want, view)
+		}
+	}
+
+	next, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if next.DefaultTeamFieldID != "customfield_1" || next.DefaultTeamID != "team-1" || next.DefaultTeamName != "Alpha" {
+		t.Fatalf("round trip = %q/%q/%q", next.DefaultTeamFieldID, next.DefaultTeamID, next.DefaultTeamName)
+	}
+
+	setFieldForTest(&model, "Default Team Field ID", "customfield_2")
+	setFieldForTest(&model, "Default Team ID", "")
+	setFieldForTest(&model, "Default Team Name", "")
+	next, err = model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if next.DefaultTeamFieldID != "customfield_2" || next.DefaultTeamID != "" || next.DefaultTeamName != "" {
+		t.Fatalf("edited = %q/%q/%q", next.DefaultTeamFieldID, next.DefaultTeamID, next.DefaultTeamName)
+	}
+}
