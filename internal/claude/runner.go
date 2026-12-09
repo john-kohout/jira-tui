@@ -192,8 +192,9 @@ func (r LocalRunner) runPromptStreaming(ctx context.Context, command string, pro
 			stderrText.WriteString("\n")
 		})
 	}()
-	err = cmd.Wait()
+	// Drain both pipes before Wait: Wait closes them, dropping unread output.
 	wg.Wait()
+	err = cmd.Wait()
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
