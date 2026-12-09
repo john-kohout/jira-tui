@@ -6,6 +6,9 @@ All notable changes to this project should be recorded here.
 
 - Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
 - Added `[keys] submit` to rebind the `ctrl+s` submit key.
+- Added `ctrl+o` to copy the selected ticket URL from the issue list, ticket detail, and Standup.
+  `ctrl+o` is now reserved, so a config with `[keys] submit = "ctrl+o"` fails to load and must
+  pick another key such as `alt+s`.
 
 - Added Default Team Field ID, Default Team ID, and Default Team Name fields to the `jira config`
   editor so the `queries.default_team_*` settings no longer require hand-editing `config.toml`.
