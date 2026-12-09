@@ -25,8 +25,9 @@ const (
 	DefaultStaleDays = 2
 	// DefaultMaxResults bounds one standup load.
 	DefaultMaxResults = 200
-	// DefaultBacklogMaxResults bounds one backlog load. Only tickets touched
-	// inside the window are fetched, so this is a safety cap, not a page size.
+	// DefaultBacklogMaxResults bounds one backlog load. Only tickets updated
+	// inside the window or in progress now are fetched, so this is a safety
+	// cap, not a page size.
 	DefaultBacklogMaxResults = 100
 	// UnassignedName is the lane label for tickets without an assignee.
 	UnassignedName = "Unassigned"
@@ -130,8 +131,8 @@ var ErrNoBacklogScope = errors.New("backlog needs a configured team or project t
 // in the team scope (or, without a team, the project) that are not in any
 // active sprint (future sprints count as backlog) and were updated since
 // request.Since or are in progress now, however long ago they were last
-// touched. The updated bound is relative ("-90m") so it
-// does not depend on the Jira user's time zone. Newest updates come first so
+// touched. The updated bound is relative ("-90m") so it does not depend on
+// the Jira user's time zone. Newest updates come first so
 // the DefaultBacklogMaxResults cap drops the oldest tickets. Build keeps only
 // tickets that show dev work.
 func BacklogJQL(request LoadRequest) (string, error) {
