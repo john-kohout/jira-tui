@@ -24,7 +24,8 @@ All notable changes to this project should be recorded here.
   sprints, planned sprints by start date, then a Backlog section, with sprint dates, goals, story
   points, epic names, and "N of M visible" counts. `@` and `#` filter by assignee and label
   locally, `F` clears the filters, and `Z` collapses a sprint section. Issue lists now also fetch
-  labels, sprints, and story points.
+  labels, sprints, and story points. The Backlog layout loads up to 500 issues (other layouts
+  stay at 50) and says "showing first 500" when the view has more.
 
 - Added Default Team Field ID, Default Team ID, and Default Team Name fields to the `jira config`
   editor so the `queries.default_team_*` settings no longer require hand-editing `config.toml`.

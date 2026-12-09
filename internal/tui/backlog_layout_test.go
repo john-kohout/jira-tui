@@ -250,3 +250,78 @@ func TestBacklogKeysNeedBacklogLayout(t *testing.T) {
 		t.Fatalf("picker=%v notice=%q", model.backlogPicker.open, model.detailNotice)
 	}
 }
+
+func TestBacklogLayoutNotesTheIssueCeiling(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model.issuesCappedAt = backlogMaxIssues
+
+	rendered := normalizeRenderedSnapshotForTest(model.renderIssueWorkspace(model.browserLayout(model.width)))
+	header := strings.Split(rendered, "\n")[2]
+	if !strings.Contains(header, "6 issues  showing first 500") {
+		t.Fatalf("header %q should say the view stopped at 500 issues", header)
+	}
+	if got := model.backlogSectionCount(model.backlogSections()[0]); got != "3 issues (showing first 500)" {
+		t.Fatalf("section count = %q", got)
+	}
+
+	model.issuesCappedAt = 0
+	if got := model.backlogSectionCount(model.backlogSections()[0]); got != "3 issues" {
+		t.Fatalf("uncapped section count = %q", got)
+	}
+}
+
+func TestSwitchingToBacklogReloadsAViewCappedAtTheListLimit(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model.issueLayout = issueLayoutPlanning
+	if model.activeIssueSearchLimit() != maxIssues {
+		t.Fatalf("planning limit = %d, want the list cap", model.activeIssueSearchLimit())
+	}
+	model.issuesCappedAt = maxIssues
+	before := model.activeRequestID
+
+	model = pressBacklogKey(t, model, "L")
+	if model.issueLayout != issueLayoutBacklog || model.activeIssueSearchLimit() != backlogMaxIssues {
+		t.Fatalf("layout = %v limit = %d", model.issueLayout, model.activeIssueSearchLimit())
+	}
+	if model.activeRequestID == before || !model.refreshing {
+		t.Fatalf("activeRequestID = %d (was %d) refreshing = %v, want a reload", model.activeRequestID, before, model.refreshing)
+	}
+	if model.activeIssueViewCacheKey(model.jql) == activeIssueViewCacheKey(model.jql, false) {
+		t.Fatal("the 500-issue load must not share the 50-issue cache entry")
+	}
+}
+
+func TestSwitchingToBacklogKeepsACompleteView(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model.issueLayout = issueLayoutPlanning
+	before := model.activeRequestID
+
+	model = pressBacklogKey(t, model, "L")
+	if model.activeRequestID != before {
+		t.Fatalf("activeRequestID = %d, want no reload when every issue is loaded", model.activeRequestID)
+	}
+}
+
+func TestBacklogFilterPickerQuitsOnCtrlC(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model = pressBacklogKey(t, model, "@")
+
+	_, cmd := model.Update(tea.KeyPressMsg(tea.Key{Code: 'c', Mod: tea.ModCtrl}))
+	if cmd == nil {
+		t.Fatal("ctrl+c in the picker should quit")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("ctrl+c in the picker should return tea.Quit")
+	}
+}
+
+func TestBacklogActiveFilterHidesDoneCategoryStatuses(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model.issues[0].Status = "Deployed"
+	model.issues[0].StatusDone = true
+	model.statusFilter = issueStatusFilterActive
+
+	if got := model.backlogSectionCount(model.backlogSections()[0]); got != "1 of 3 visible" {
+		t.Fatalf("active sprint count = %q, want Deployed and Closed hidden", got)
+	}
+}

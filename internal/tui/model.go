@@ -25,6 +25,7 @@ import (
 
 const (
 	maxIssues                          = 50
+	backlogMaxIssues                   = 500
 	maxComments                        = 10
 	userSearchCacheTTL                 = 2 * time.Minute
 	issueDetailCacheTTL                = 45 * time.Second
@@ -75,6 +76,7 @@ type listState struct {
 	selected           int
 	offset             int
 	backlogFilters     backlogFilters
+	issuesCappedAt     int
 	backlogCollapsed   map[string]bool
 	backlogPicker      backlogPickerState
 }
@@ -1727,6 +1729,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cycleIssueLayoutMode()
 				if m.issueLayout == issueLayoutWorkbench {
 					return m.startSelectedIssuePrefetch()
+				}
+				// A search still in flight was sized for the previous layout.
+				if m.issueLayout == issueLayoutBacklog && (m.loading || m.refreshing || (m.issuesCappedAt > 0 && m.issuesCappedAt < backlogMaxIssues)) {
+					return m.startRefreshWithCache(true, worker.PriorityForeground)
 				}
 				return m, nil
 			}

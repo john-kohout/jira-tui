@@ -72,6 +72,32 @@ func TestPoolGetCurrentUserSuccess(t *testing.T) {
 	}
 }
 
+func TestPoolSearchIssuesReportsWhenTheLimitCutTheSearchShort(t *testing.T) {
+	tests := []struct {
+		name       string
+		maxResults int
+		want       int
+	}{
+		{name: "complete", maxResults: 3, want: 0},
+		{name: "capped", maxResults: 2, want: 2},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			issues := []jira.Issue{{Key: "ABC-1"}, {Key: "ABC-2"}}
+			pool := NewPool(&fakeIssueSearcher{issues: issues}, WithWorkerCount(1), WithQueueSize(1))
+			defer pool.Stop()
+
+			if err := pool.Submit(Request{ID: 3, Kind: KindSearchIssues, SearchIssues: &SearchIssuesRequest{JQL: "project = ABC", MaxResults: test.maxResults}}); err != nil {
+				t.Fatalf("Submit() error = %v", err)
+			}
+			result := readResult(t, pool)
+			if result.Err != nil || result.SearchIssues.CappedAt != test.want {
+				t.Fatalf("CappedAt = %d, err = %v; want %d", result.SearchIssues.CappedAt, result.Err, test.want)
+			}
+		})
+	}
+}
+
 func TestPoolSearchIssuesFetchesMissingParents(t *testing.T) {
 	pool := NewPool(&fakeIssueSearcher{
 		issues: []jira.Issue{

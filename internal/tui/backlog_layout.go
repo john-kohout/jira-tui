@@ -185,6 +185,9 @@ func buildBacklogSections(issues []jira.Issue, keep func(jira.Issue) bool) []bac
 }
 
 func (m Model) backlogIssueVisible(issue jira.Issue) bool {
+	if m.statusFilter == issueStatusFilterActive && issue.StatusDone {
+		return false
+	}
 	return m.issueVisibleByStatus(issue) && m.backlogFilters.matches(issue)
 }
 
@@ -244,10 +247,7 @@ func backlogEmptySectionNote(section backlogSection) string {
 	if len(section.issues) > 0 {
 		return "Nothing matches the filter."
 	}
-	if section.backlog {
-		return "No backlog issues in this view."
-	}
-	return "No issues in this sprint."
+	return "No backlog issues in this view."
 }
 
 func (m Model) backlogSectionHeader(section backlogSection, collapsed bool, selected bool, width int) string {
@@ -293,13 +293,26 @@ func (m Model) backlogSectionHeader(section backlogSection, collapsed bool, sele
 
 func (m Model) backlogSectionCount(section backlogSection) string {
 	total := len(section.issues)
-	if m.backlogFilters.active() || m.statusFilter == issueStatusFilterActive {
-		return fmt.Sprintf("%d of %d visible", len(section.visible), total)
+	var count string
+	switch {
+	case m.backlogFilters.active() || m.statusFilter == issueStatusFilterActive:
+		count = fmt.Sprintf("%d of %d visible", len(section.visible), total)
+	case total == 1:
+		count = "1 issue"
+	default:
+		count = fmt.Sprintf("%d issues", total)
 	}
-	if total == 1 {
-		return "1 issue"
+	if note := m.backlogCapNote(); note != "" {
+		count += " (" + note + ")"
 	}
-	return fmt.Sprintf("%d issues", total)
+	return count
+}
+
+func (m Model) backlogCapNote() string {
+	if m.issuesCappedAt <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("showing first %d", m.issuesCappedAt)
 }
 
 func (m Model) backlogSectionPoints(section backlogSection) (string, bool) {
@@ -511,6 +524,9 @@ func (m Model) renderIssueBacklog(layout browserLayout) string {
 
 	visibleCount := len(m.currentVisibleIssueIndexes(layout))
 	title := m.issueListTitle(visibleCount, rowCount, start, end)
+	if note := m.backlogCapNote(); note != "" {
+		title += "  " + note
+	}
 	content := m.issueListTitleLine(title, layout) + "\n" + m.backlogFilterBar(max(20, layout.listWidth-4))
 	if m.backlogPicker.open {
 		content += "\n" + m.renderBacklogFilterPicker(layout)
@@ -614,6 +630,9 @@ func (m Model) updateBacklogFilterPicker(msg tea.KeyMsg) (Model, tea.Cmd) {
 	kind := m.backlogPicker.kind
 	options := m.backlogFilterOptions(kind)
 	switch msg.String() {
+	case "ctrl+c":
+		m.workers.Stop()
+		return m, tea.Quit
 	case "esc", "q":
 		m.backlogPicker = backlogPickerState{}
 		m.ensureSelectionVisible(m.currentLayoutRows())

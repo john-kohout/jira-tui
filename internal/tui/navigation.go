@@ -173,6 +173,7 @@ func (m Model) switchView(delta int) (Model, tea.Cmd) {
 	m.backlogFilters = backlogFilters{}
 	m.backlogPicker = backlogPickerState{}
 	m.issues = nil
+	m.issuesCappedAt = 0
 	m.err = nil
 	m.mode = modeTable
 	m.loading = true

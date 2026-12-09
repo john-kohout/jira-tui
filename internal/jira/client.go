@@ -23,6 +23,10 @@ import (
 
 const defaultMaxResults = 25
 const createMetadataMaxResults = 50
+
+// searchPageSize is the most issues Jira's enhanced search returns per page
+// when it is asked for more than issue IDs.
+const searchPageSize = 100
 const restRetryAttempts = 3
 const restRetryBaseDelay = 200 * time.Millisecond
 
@@ -507,25 +511,35 @@ func (c *Client) SearchIssues(ctx context.Context, jql string, maxResults int) (
 	fields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks", "labels"}
 	planning := c.planningFieldIDs(ctx)
 	fields = append(fields, planning.fieldList()...)
-	response, rawResponse, err := c.search.SearchJQL(ctx, jql, fields, nil, maxResults, "")
-	if err != nil {
-		return nil, fmt.Errorf("search jira issues: %w", err)
-	}
-	if response == nil {
-		return nil, fmt.Errorf("search jira issues: empty response")
-	}
+	var issues []Issue
+	nextPageToken := ""
+	for len(issues) < maxResults {
+		response, rawResponse, err := c.search.SearchJQL(ctx, jql, fields, nil, min(maxResults-len(issues), searchPageSize), nextPageToken)
+		if err != nil {
+			return nil, fmt.Errorf("search jira issues: %w", err)
+		}
+		if response == nil {
+			return nil, fmt.Errorf("search jira issues: empty response")
+		}
 
-	// The typed search result drops custom fields, so sprint and story points
-	// are read from the raw body of the same response.
-	var rawFields map[string]map[string]json.RawMessage
-	if len(planning.fieldList()) > 0 {
-		rawFields = searchRawFieldsByKey(rawResponse)
+		// The typed search result drops custom fields, so sprint and story points
+		// are read from the raw body of the same response.
+		var rawFields map[string]map[string]json.RawMessage
+		if len(planning.fieldList()) > 0 {
+			rawFields = searchRawFieldsByKey(rawResponse)
+		}
+		for _, raw := range response.Issues {
+			issue := c.parseIssue(raw)
+			planning.apply(&issue, rawFields[issue.Key])
+			issues = append(issues, issue)
+		}
+		nextPageToken = strings.TrimSpace(response.NextPageToken)
+		if nextPageToken == "" || len(response.Issues) == 0 {
+			break
+		}
 	}
-	issues := make([]Issue, 0, len(response.Issues))
-	for _, raw := range response.Issues {
-		issue := c.parseIssue(raw)
-		planning.apply(&issue, rawFields[issue.Key])
-		issues = append(issues, issue)
+	if len(issues) > maxResults {
+		issues = issues[:maxResults]
 	}
 	return issues, nil
 }

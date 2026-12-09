@@ -39,6 +39,7 @@ type issueViewCacheRecord struct {
 	Issues    []jira.Issue
 	SyncedAt  time.Time
 	FreshTill time.Time
+	CappedAt  int
 	Err       error
 }
 
@@ -59,7 +60,18 @@ func activeIssueViewCacheKey(jql string, includeChildren bool) string {
 }
 
 func (m Model) activeIssueViewCacheKey(jql string) string {
-	return activeIssueViewCacheKey(jql, m.activeViewIncludeChildren())
+	key := activeIssueViewCacheKey(jql, m.activeViewIncludeChildren())
+	if limit := m.activeIssueSearchLimit(); limit != maxIssues {
+		key += "\x00limit=" + strconv.Itoa(limit)
+	}
+	return key
+}
+
+func (m Model) activeIssueSearchLimit() int {
+	if m.issueLayout == issueLayoutBacklog {
+		return backlogMaxIssues
+	}
+	return maxIssues
 }
 
 func (m Model) cachedActiveIssueView(jql string) (issueViewCacheRecord, bool) {
@@ -96,6 +108,7 @@ func (m *Model) cacheActiveIssueView(jql string, issues []jira.Issue, syncedAt t
 		Issues:    append([]jira.Issue(nil), issues...),
 		SyncedAt:  syncedAt,
 		FreshTill: syncedAt.Add(activeViewCacheTTL),
+		CappedAt:  m.issuesCappedAt,
 	}
 	m.activeViewCache.Set(m.activeIssueViewCacheKey(jql), record, ttlcache.DefaultTTL)
 	m.persistActiveIssueView(jql, record)
@@ -117,6 +130,7 @@ func (m *Model) markActiveIssueViewCacheError(jql string, err error) {
 
 func (m *Model) applyActiveIssueView(record issueViewCacheRecord, stale bool) {
 	m.replaceIssues(append([]jira.Issue(nil), record.Issues...))
+	m.issuesCappedAt = record.CappedAt
 	m.hydrateVisibleExpandedChildren()
 	m.loading = false
 	m.refreshing = false
