@@ -66,9 +66,6 @@ type boardConfigurationResponse struct {
 			} `json:"statuses"`
 		} `json:"columns"`
 	} `json:"columnConfig"`
-	Filter struct {
-		ID string `json:"id"`
-	} `json:"filter"`
 }
 
 type standupSearchResponse struct {
@@ -212,30 +209,6 @@ func (c *Client) GetBoardColumns(ctx context.Context, boardID int) ([]BoardColum
 		}
 	}
 	return columns, nil
-}
-
-func (c *Client) GetBoardFilterID(ctx context.Context, boardID int) (int, error) {
-	if boardID <= 0 {
-		return 0, fmt.Errorf("get jira board filter: missing board ID")
-	}
-	if c.requestTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, c.requestTimeout)
-		defer cancel()
-	}
-	if c.rest == nil {
-		return 0, fmt.Errorf("get jira board filter %d: REST service unavailable", boardID)
-	}
-	var response boardConfigurationResponse
-	endpoint := fmt.Sprintf("rest/agile/1.0/board/%d/configuration", boardID)
-	if _, err := c.restCallWithRetry(ctx, http.MethodGet, endpoint, "", nil, &response); err != nil {
-		return 0, fmt.Errorf("get jira board filter %d: %w", boardID, err)
-	}
-	filterID, err := strconv.Atoi(strings.TrimSpace(response.Filter.ID))
-	if err != nil || filterID <= 0 {
-		return 0, fmt.Errorf("get jira board filter %d: board configuration has no filter ID", boardID)
-	}
-	return filterID, nil
 }
 
 // flaggedFieldID finds Jira's "Flagged" (impediment) custom field from field

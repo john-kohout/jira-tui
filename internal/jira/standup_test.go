@@ -281,22 +281,3 @@ func TestGetBoardColumnsKeepsBoardOrderAndMappedStatuses(t *testing.T) {
 		t.Fatal("a missing board ID should fail without calling Jira")
 	}
 }
-
-func TestGetBoardFilterIDReadsBoardConfiguration(t *testing.T) {
-	rest := &routedRESTConnector{routes: []restRoute{
-		{match: "rest/agile/1.0/board/100/configuration", body: `{"id": 100, "filter": {"id": "4242"}}`},
-		{match: "rest/agile/1.0/board/200/configuration", body: `{"id": 200}`},
-	}}
-	client := &Client{rest: rest}
-
-	filterID, err := client.GetBoardFilterID(context.Background(), 100)
-	if err != nil || filterID != 4242 {
-		t.Fatalf("GetBoardFilterID() = %d, %v; want 4242", filterID, err)
-	}
-	if _, err := client.GetBoardFilterID(context.Background(), 200); err == nil {
-		t.Fatal("a board configuration without a filter should fail")
-	}
-	if _, err := client.GetBoardFilterID(context.Background(), 0); err == nil {
-		t.Fatal("a missing board ID should fail without calling Jira")
-	}
-}

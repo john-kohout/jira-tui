@@ -122,7 +122,6 @@ func runAppWithConfig(cfg config.Config, cfgPath string, extra ...jiratui.Option
 		jiratui.WithGitConfig(cfg.Git),
 		jiratui.WithPlanningProject(cfg.DefaultProject),
 		jiratui.WithDefaultBoardID(cfg.DefaultBoardID),
-		jiratui.WithBoardFilterResolver(client.GetBoardFilterID),
 		jiratui.WithDefaultTeam(cfg.DefaultTeamFieldID, cfg.DefaultTeamID, cfg.DefaultTeamName),
 		jiratui.WithStandupStaleDays(cfg.Standup.StaleDays),
 		jiratui.WithEventStream(eventStream),

@@ -610,8 +610,6 @@ type remainingState struct {
 	skinSymbols                       issueSymbols
 	savedViewWriter                   SavedViewWriter
 	savedViewsWriter                  SavedViewsWriter
-	boardFilterResolver               BoardFilterResolver
-	sprintViewJQL                     string
 	diagnosticSink                    diagnosticSink
 	diagnosticLogPath                 string
 }
@@ -965,9 +963,6 @@ func (m Model) Init() tea.Cmd {
 		m = next
 		cmds = append(cmds, planningCmd)
 	}
-	if cmd := m.checkSprintViewCmd(); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
 	return tea.Batch(cmds...)
 }
 
@@ -977,9 +972,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.ensureSelectionVisible(m.browserLayout(msg.Width).rows)
-		return m, nil
-	case sprintViewUpdateMsg:
-		m.sprintViewJQL = msg.jql
 		return m, nil
 	case refreshTickMsg:
 		var cmd tea.Cmd

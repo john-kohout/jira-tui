@@ -135,8 +135,6 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.moveSelectedSavedView(1)
 		case "K":
 			m.moveSelectedSavedView(-1)
-		case "u":
-			return m.applySprintViewUpdate()
 		}
 		return m, nil
 	}
@@ -420,11 +418,7 @@ func (m Model) queryFooterText() string {
 		if len(m.views) == 0 {
 			return "tab direct JQL  esc cancel"
 		}
-		footer := "j/k select  enter Open view  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
-		if m.sprintViewUpdatePending() {
-			footer = "u scope Current Sprint  " + footer
-		}
-		return footer
+		return "j/k select  enter Open view  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
 	}
 	return submitKey + " Run JQL  ctrl+v save view  tab AI  esc cancel"
 }

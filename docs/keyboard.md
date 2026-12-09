@@ -128,7 +128,6 @@ uses `j`/`k` to select a recommendation, `enter` to apply it, `s` to skip it, an
 | `s` / `ctrl+v` | Save query as a view |
 | `j/k` | Move through templates, recent queries, or saved views |
 | `r` / `d` / `i` / `J` / `K` | Manage saved views when in Views mode |
-| `u` | Scope an unedited Current Sprint view to the default board or team when in Views mode |
 | `esc` | Close query screen |
 
 ## Create Ticket
