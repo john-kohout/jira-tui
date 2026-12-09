@@ -10,6 +10,7 @@ import (
 	"github.com/jcharette/jira-tui/internal/cache"
 	"github.com/jcharette/jira-tui/internal/config"
 	"github.com/jcharette/jira-tui/internal/jira"
+	"github.com/jcharette/jira-tui/internal/worker"
 )
 
 func backlogTestDate(month time.Month, day int) time.Time {
@@ -423,5 +424,128 @@ func TestBacklogLayoutLeavesEpicsOut(t *testing.T) {
 	rendered := model.renderIssueWorkspace(model.browserLayout(model.width))
 	if strings.Contains(rendered, "SERV-17000") {
 		t.Fatal("rendered Backlog layout lists the epic")
+	}
+}
+
+func backlogIssueByKey(t *testing.T, issues []jira.Issue, key string) jira.Issue {
+	t.Helper()
+	for _, issue := range issues {
+		if issue.Key == key {
+			return issue
+		}
+	}
+	t.Fatalf("issue %s not found", key)
+	return jira.Issue{}
+}
+
+func TestStatusTransitionUpdatesTheDoneFlagUsedByTheActiveFilter(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model.statusFilter = issueStatusFilterActive
+	model.cacheActiveIssueView(model.jql, model.issues, time.Now())
+	if model.backlogIssueVisible(backlogIssueByKey(t, model.issues, "SERV-18033")) {
+		t.Fatal("closed SERV-18033 should start hidden under the Active filter")
+	}
+
+	model.updateIssueStatus("SERV-18033", "In Progress")
+	model.updateIssueStatus("SERV-18740", "Done")
+
+	reopened := backlogIssueByKey(t, model.issues, "SERV-18033")
+	if reopened.StatusDone || !model.backlogIssueVisible(reopened) {
+		t.Fatalf("reopened issue should be active and visible: %#v", reopened)
+	}
+	finished := backlogIssueByKey(t, model.issues, "SERV-18740")
+	if !finished.StatusDone || model.backlogIssueVisible(finished) {
+		t.Fatalf("issue moved to Done should be hidden under the Active filter: %#v", finished)
+	}
+	record, ok := model.cachedActiveIssueView(model.jql)
+	if !ok {
+		t.Fatal("expected the cached Backlog view")
+	}
+	if backlogIssueByKey(t, record.Issues, "SERV-18033").StatusDone || !backlogIssueByKey(t, record.Issues, "SERV-18740").StatusDone {
+		t.Fatalf("cached view kept the old done flags: %#v", record.Issues)
+	}
+}
+
+func TestLabelEditReachesTheCachedBacklogViewFromAnotherLayout(t *testing.T) {
+	model := newBacklogTestModel(t)
+	now := time.Now()
+	model.cacheActiveIssueView(model.jql, model.issues, now)
+	model.issueLayout = issueLayoutTable
+	model.cacheActiveIssueView(model.jql, model.issues, now)
+
+	model.updateIssueLabels("SERV-18740", []string{"rates"})
+
+	tableRecord, ok := model.cachedActiveIssueView(model.jql)
+	if !ok || !reflect.DeepEqual(backlogIssueByKey(t, tableRecord.Issues, "SERV-18740").Labels, []string{"rates"}) {
+		t.Fatalf("table view labels not patched: ok=%v %#v", ok, tableRecord.Issues)
+	}
+	model = pressBacklogKey(t, model, "L")
+	model = pressBacklogKey(t, model, "L")
+	model = pressBacklogKey(t, model, "L")
+	model = pressBacklogKey(t, model, "L")
+	if model.issueLayout != issueLayoutBacklog {
+		t.Fatalf("layout = %v", model.issueLayout)
+	}
+	if got := backlogIssueByKey(t, model.issues, "SERV-18740").Labels; !reflect.DeepEqual(got, []string{"rates"}) {
+		t.Fatalf("Backlog reused stale labels %v", got)
+	}
+}
+
+func TestListSearchInFlightDoesNotReplaceTheBacklogView(t *testing.T) {
+	model := newBacklogTestModel(t)
+	backlogIssues := append([]jira.Issue(nil), model.issues...)
+	model.cacheActiveIssueView(model.jql, backlogIssues, time.Now())
+	model.issueLayout = issueLayoutPlanning
+	model, _ = model.startRefresh()
+	listRequest := model.activeRequestID
+
+	model = pressBacklogKey(t, model, "L")
+	if model.issueLayout != issueLayoutBacklog || len(model.issues) != len(backlogIssues) {
+		t.Fatalf("layout = %v issues = %d, want the cached Backlog view", model.issueLayout, len(model.issues))
+	}
+	updated, _ := model.Update(workerResultMsg{result: worker.Result{
+		ID:   listRequest,
+		Kind: worker.KindSearchIssues,
+		SearchIssues: &worker.SearchIssuesResult{
+			Issues:   []jira.Issue{{Key: "SERV-1", Summary: "From the 50-issue search"}},
+			SyncedAt: time.Now(),
+			CappedAt: maxIssues,
+		},
+	}})
+	model = updated.(Model)
+
+	if len(model.issues) != len(backlogIssues) || model.issuesCappedAt == maxIssues {
+		t.Fatalf("50-issue result replaced the Backlog view: issues=%d cappedAt=%d", len(model.issues), model.issuesCappedAt)
+	}
+	record, ok := model.cachedActiveIssueView(model.jql)
+	if !ok || len(record.Issues) != len(backlogIssues) {
+		t.Fatalf("50-issue result overwrote the Backlog cache entry: ok=%v issues=%d", ok, len(record.Issues))
+	}
+}
+
+func TestBacklogSearchInFlightIsReissuedWhenLeavingBacklog(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model, _ = model.startRefresh()
+	backlogRequest := model.activeRequestID
+
+	model = pressBacklogKey(t, model, "L")
+	if model.issueLayout != issueLayoutTable {
+		t.Fatalf("layout = %v", model.issueLayout)
+	}
+	if model.activeRequestID == backlogRequest || !model.refreshing {
+		t.Fatalf("activeRequestID = %d (was %d) refreshing = %v, want a list-limit search", model.activeRequestID, backlogRequest, model.refreshing)
+	}
+	updated, _ := model.Update(workerResultMsg{result: worker.Result{
+		ID:   backlogRequest,
+		Kind: worker.KindSearchIssues,
+		SearchIssues: &worker.SearchIssuesResult{
+			Issues:   []jira.Issue{{Key: "SERV-1"}},
+			SyncedAt: time.Now(),
+			CappedAt: backlogMaxIssues,
+		},
+	}})
+	model = updated.(Model)
+	if len(model.issues) == 1 || model.issuesCappedAt == backlogMaxIssues {
+		t.Fatalf("500-issue result landed in Table: issues=%d cappedAt=%d", len(model.issues), model.issuesCappedAt)
 	}
 }

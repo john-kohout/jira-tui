@@ -170,6 +170,10 @@ func TestIssueLayoutModeCyclesWithoutChangingIssueScope(t *testing.T) {
 			if cmd == nil {
 				t.Fatal("entering Backlog should load its 500-issue view")
 			}
+		} else if want == issueLayoutTable {
+			if cmd == nil || !model.refreshing {
+				t.Fatal("leaving Backlog mid-search should replace it with a list-limit search")
+			}
 		} else if cmd != nil {
 			t.Fatal("other layout cycling should remain local")
 		}

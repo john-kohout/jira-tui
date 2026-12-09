@@ -501,23 +501,29 @@ func (m *Model) updateIssueStatus(key string, status string) {
 	if key == "" || status == "" {
 		return
 	}
+	// Transitions report only the target status name, not its category.
+	done := terminalIssueStatus(status)
 	for index := range m.issues {
 		if m.issues[index].Key == key {
 			m.issues[index].Status = status
+			m.issues[index].StatusDone = done
 			break
 		}
 	}
 	if detail, ok := m.details[key]; ok {
 		detail.Status = status
 		detail.Issue.Status = status
+		detail.Issue.StatusDone = done
 		m.details[key] = detail
 	}
 	m.patchRetainedIssueDetail(key, func(detail *jira.IssueDetail) {
 		detail.Status = status
 		detail.Issue.Status = status
+		detail.Issue.StatusDone = done
 	})
 	m.patchCurrentActiveViewIssue(key, func(issue *jira.Issue) {
 		issue.Status = status
+		issue.StatusDone = done
 	})
 	m.invalidateIssueTransitions(key)
 }
@@ -640,6 +646,9 @@ func (m *Model) updateIssueLabels(key string, labels []string) {
 	m.patchRetainedIssueDetail(key, func(detail *jira.IssueDetail) {
 		detail.Labels = append([]string{}, labels...)
 	})
+	m.patchCurrentActiveViewIssue(key, func(issue *jira.Issue) {
+		issue.Labels = append([]string{}, labels...)
+	})
 }
 
 func (m *Model) updateIssueComponents(key string, components []string) {
@@ -675,6 +684,16 @@ func (m *Model) patchCurrentActiveViewIssue(key string, mutate func(*jira.Issue)
 	if key == "" || mutate == nil {
 		return
 	}
+	// Each search limit caches its own copy of the view, and a layout switch
+	// can reuse either one without a request.
+	for _, layout := range []issueLayoutMode{issueLayoutTable, issueLayoutBacklog} {
+		view := *m
+		view.issueLayout = layout
+		view.patchActiveViewIssueRecord(key, mutate)
+	}
+}
+
+func (m Model) patchActiveViewIssueRecord(key string, mutate func(*jira.Issue)) {
 	record, ok := m.cachedActiveIssueView(m.jql)
 	if !ok {
 		return
@@ -691,6 +710,7 @@ func (m *Model) patchCurrentActiveViewIssue(key string, mutate func(*jira.Issue)
 	if !changed {
 		return
 	}
+	m.issuesCappedAt = record.CappedAt
 	m.cacheActiveIssueView(m.jql, issues, record.SyncedAt)
 }
 
