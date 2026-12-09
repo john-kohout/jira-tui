@@ -3641,3 +3641,34 @@ func (f *fakeActiveViewStore) PutExpandedChildren(_ context.Context, record cach
 	f.putExpandedChildren = record
 	return nil
 }
+
+func TestSpikeAndTestIssueKindSymbols(t *testing.T) {
+	cases := []struct {
+		mode      string
+		issueType string
+		want      string
+	}{
+		{"plain", "Spike", "SP"},
+		{"plain", "Test", "TE"},
+		{"symbols", "Spike", "△"},
+		{"symbols", "QA Test", "✓"},
+		{"nerd", "Spike", ""},
+		{"nerd", "Test Case", ""},
+		{"emoji", "spike", "🧪"},
+		{"emoji", "test", "✅"},
+	}
+	for _, tc := range cases {
+		model := NewModel(&fakeIssueSearcher{}, "project = ABC", WithDisplay(config.Display{SymbolMode: tc.mode}))
+		got := model.issueKindSymbol(jira.Issue{IssueType: tc.issueType})
+		model.workers.Stop()
+		if got != tc.want {
+			t.Errorf("mode %s type %q: got %q, want %q", tc.mode, tc.issueType, got, tc.want)
+		}
+	}
+
+	model := NewModel(&fakeIssueSearcher{}, "project = ABC", WithDisplay(config.Display{SymbolMode: "symbols"}))
+	defer model.workers.Stop()
+	if got := model.issueKindSymbol(jira.Issue{IssueType: "Contest Entry"}); got == "✓" {
+		t.Errorf("type containing \"test\" as a substring should not get the test symbol")
+	}
+}
