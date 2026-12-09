@@ -267,13 +267,6 @@ until cleared. Optional system notifications use `beeep`.
 Bug reports can include a sanitized Diagnostics excerpt only when you opt in. GitHub opens only
 after the normal `ctrl+s` submit.
 
-## Change The Submit Key
-
-If a terminal multiplexer such as tmux, screen, or herdr uses `ctrl+s` as its prefix, run
-`jira config`, open Keys, and set Submit Key to a free key such as `ctrl+o`. Steps on this page that
-say `ctrl+s` mean your configured submit key. See [Keyboard reference](keyboard.md#submit-key) for
-the allowed keys and what the submit key does.
-
 ## Change Appearance
 
 Run:

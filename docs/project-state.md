@@ -267,9 +267,6 @@ allow_code_edits = false
 submit = "ctrl+s"
 ```
 
-`[keys] submit` replaces `ctrl+s` as the submit key everywhere it submits, saves, or runs, and the
-footers and `?` help show the configured key.
-
 If required config is missing or invalid at startup, the app launches the config editor before
 starting the issue list. Runtime settings are updated through `jira config`, not command-line flags
 or environment variables. AI assistance is configured in the same config editor and still uses the

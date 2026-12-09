@@ -114,10 +114,8 @@ plaintext `api_token` values still load and are migrated the next time `jira con
 The config editor also includes saved views, profiles, runtime settings, Agile board selection for
 Sprint Actions, appearance skins,
 appearance colors, display symbol mode, persistent notifications, optional system notifications,
-the default Git branch template used by Start Work, and the submit key. The submit key defaults to
-`ctrl+s`; set `[keys] submit` (for example `"ctrl+o"`) when a terminal multiplexer such as tmux or
-herdr uses `ctrl+s` as its prefix. See [Keyboard reference](docs/keyboard.md#submit-key). Built-in skins are `default`, `focus`,
-`ops`, and `high-contrast`; each skin carries matching colors, status/priority emphasis, and issue
+the default Git branch template used by Start Work, and the submit key. Built-in skins are
+`default`, `focus`, `ops`, and `high-contrast`; each skin carries matching colors, status/priority emphasis, and issue
 icons. `display.symbol_mode` can still override the skin icon style.
 
 ## Recommended Terminal Setup
