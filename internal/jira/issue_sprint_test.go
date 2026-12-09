@@ -3,6 +3,8 @@ package jira
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -131,4 +133,23 @@ func containsString(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestMoveIssuesToBacklogPostsIssueKeys(t *testing.T) {
+	rest := &fakeRESTConnector{}
+	client := &Client{rest: rest}
+
+	if err := client.MoveIssuesToBacklog(context.Background(), []string{" abc-1 ", "ABC-1"}); err != nil {
+		t.Fatalf("MoveIssuesToBacklog() error = %v", err)
+	}
+	if rest.method != http.MethodPost || rest.endpoint != "rest/agile/1.0/backlog/issue" {
+		t.Fatalf("request = %s %s, want POST to the Jira Agile backlog endpoint", rest.method, rest.endpoint)
+	}
+	body, ok := rest.body.(map[string][]string)
+	if !ok || !reflect.DeepEqual(body["issues"], []string{"ABC-1"}) {
+		t.Fatalf("body = %#v", rest.body)
+	}
+	if err := client.MoveIssuesToBacklog(context.Background(), nil); err == nil {
+		t.Fatal("MoveIssuesToBacklog() with no keys should fail")
+	}
 }

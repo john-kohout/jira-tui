@@ -58,6 +58,15 @@ func (m Model) startPlanningMetadataLoad() (Model, tea.Cmd) {
 	if !m.activeViewWantsPlanningMetadata() {
 		return m, nil
 	}
+	return m.loadPlanningMetadata()
+}
+
+// loadPlanningMetadata loads the project's boards and their open sprints once,
+// whatever the active view.
+func (m Model) loadPlanningMetadata() (Model, tea.Cmd) {
+	if strings.TrimSpace(m.planningProjectKey) == "" {
+		return m, nil
+	}
 	if m.planningBoardsLoading || m.planningSprintsLoading || len(m.planningBoards) > 0 {
 		return m, nil
 	}
@@ -577,6 +586,23 @@ func (m *Model) updateIssueSummary(key string, summary string) {
 	})
 	m.patchCurrentActiveViewIssue(key, func(issue *jira.Issue) {
 		issue.Summary = summary
+	})
+}
+
+// updateIssueTeam shows a saved team value in the detail header without
+// reloading the ticket.
+func (m *Model) updateIssueTeam(key string, teamID string, teamName string) {
+	if key == "" {
+		return
+	}
+	if detail, ok := m.details[key]; ok {
+		detail.TeamID = teamID
+		detail.TeamName = teamName
+		m.details[key] = detail
+	}
+	m.patchRetainedIssueDetail(key, func(detail *jira.IssueDetail) {
+		detail.TeamID = teamID
+		detail.TeamName = teamName
 	})
 }
 

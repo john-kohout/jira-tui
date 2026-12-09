@@ -644,6 +644,31 @@ func (c *Client) MoveIssuesToSprint(ctx context.Context, sprintID int, issueKeys
 	return nil
 }
 
+// MoveIssuesToBacklog removes issues from every open sprint by moving them to
+// the board backlog.
+func (c *Client) MoveIssuesToBacklog(ctx context.Context, issueKeys []string) error {
+	keys := normalizedIssueKeys(issueKeys)
+	if len(keys) == 0 {
+		return fmt.Errorf("move jira issues to backlog: no issue keys")
+	}
+	if len(keys) > 50 {
+		return fmt.Errorf("move jira issues to backlog: Jira allows at most 50 issues per request")
+	}
+	if c.requestTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.requestTimeout)
+		defer cancel()
+	}
+	if c.rest == nil {
+		return fmt.Errorf("move jira issues to backlog: REST service unavailable")
+	}
+	payload := map[string][]string{"issues": keys}
+	if _, err := c.restCallWithRetry(ctx, http.MethodPost, "rest/agile/1.0/backlog/issue", "", payload, nil); err != nil {
+		return fmt.Errorf("move jira issues to backlog: %w", err)
+	}
+	return nil
+}
+
 func normalizedIssueKeys(keys []string) []string {
 	normalized := make([]string, 0, len(keys))
 	seen := make(map[string]struct{}, len(keys))

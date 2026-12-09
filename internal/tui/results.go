@@ -267,6 +267,11 @@ func (m Model) handlePlanningSprintsResult(result worker.Result) (Model, tea.Cmd
 	m.planningBoardID = boardID
 	m.planningSprintPages[boardID] = result.GetBoardSprints.Page
 	m.planningSprints[boardID] = result.GetBoardSprints.Page.Sprints
+	if m.sprintFocus && !m.sprintSubmitting {
+		// Sprints arrived while the picker was open: keep the cursor on the
+		// ticket's current sprint instead of whatever row shifted under it.
+		m.selectedSprint = m.currentSprintChoiceIndex(m.sprintChoices())
+	}
 	return m.startQueuedPlanningSprintLoads()
 }
 
@@ -287,11 +292,16 @@ func (m Model) handleMoveIssuesToSprintResult(result worker.Result) (Model, tea.
 		return m, nil
 	}
 	issueKey := m.sprintSubmitKey
-	sprintName := displayValue(result.MoveIssuesToSprint.Sprint.Name, fmt.Sprintf("Sprint %d", result.MoveIssuesToSprint.Sprint.ID))
 	m.sprintFocus = false
 	m.sprintSubmitKey = ""
 	m.sprintSubmit = jira.Sprint{}
-	m.detailNotice = issueKey + " added to " + sprintName + "."
+	m.sprintSubmitBacklog = false
+	if result.MoveIssuesToSprint.Backlog {
+		m.detailNotice = issueKey + " moved to the backlog."
+	} else {
+		sprintName := displayValue(result.MoveIssuesToSprint.Sprint.Name, fmt.Sprintf("Sprint %d", result.MoveIssuesToSprint.Sprint.ID))
+		m.detailNotice = issueKey + " added to " + sprintName + "."
+	}
 	if issueKey != "" {
 		delete(m.details, issueKey)
 		if m.detailCache != nil {
@@ -539,6 +549,10 @@ func (m Model) handleUpdateEditFieldResult(result worker.Result) Model {
 		return m
 	}
 	fieldName := displayValue(result.UpdateEditField.Field.Name, result.UpdateEditField.Value.FieldID)
+	if teamFieldID := strings.TrimSpace(m.defaultTeamFieldID); teamFieldID != "" && strings.TrimSpace(result.UpdateEditField.Value.FieldID) == teamFieldID {
+		option := result.UpdateEditField.Value.Option
+		m.updateIssueTeam(result.UpdateEditField.Key, strings.TrimSpace(option.ID), strings.TrimSpace(option.Name))
+	}
 	m.closeGenericFieldEditor()
 	m.detailNotice = fieldName + " updated."
 	return m

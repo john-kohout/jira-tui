@@ -424,8 +424,8 @@ func componentsBindings() []keyBinding {
 func sprintBindings() []keyBinding {
 	return []keyBinding{
 		{Keys: []string{"esc"}, Label: "cancel", Description: "Cancel sprint selection.", Group: "Sprint", Footer: true},
-		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "sprint", Description: "Select an active or future Jira sprint.", Group: "Sprint", Footer: true},
-		{Keys: []string{"enter"}, Label: "add", Description: "Add the selected ticket to the selected sprint.", Group: "Sprint", Footer: true},
+		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "sprint", Description: "Select an active or future Jira sprint, or Backlog.", Group: "Sprint", Footer: true},
+		{Keys: []string{"enter"}, Label: "move", Description: "Move the ticket to the selected sprint or the backlog.", Group: "Sprint", Footer: true},
 	}
 }
 

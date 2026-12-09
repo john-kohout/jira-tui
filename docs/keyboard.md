@@ -63,6 +63,11 @@ active Jira query or saved view.
 | `a` | Open AI/Claude actions when enabled |
 | `esc` | Return to issue list |
 
+The ticket header's Sprint and Team fields (Team only when `queries.default_team_field_id` is set)
+are focusable like Status, Priority, and Assignee; `enter` opens the sprint picker or the team
+option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
+the ticket from its sprint, and starts on the ticket's current sprint.
+
 Ticket Actions includes Sprint, which lists the active sprint first and future sprints below it. It
 also includes Fix Version, Affects Version, Due Date, Parent, and Estimates when Jira edit metadata
 exposes those fields for the selected issue.

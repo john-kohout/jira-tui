@@ -731,7 +731,7 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.focusedDetailTargetID() == "priority"),
 		m.detailMetaPart("Updated", updated),
 	}
-	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail)...)
+	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail, "")...)
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
 		parts = append(parts, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
@@ -762,7 +762,7 @@ func (m Model) renderDetailControlStrip(width int) string {
 	if hasDetail {
 		secondary = append(secondary, m.detailMetaPart("Updated", formatTime(detail.Updated)))
 	}
-	secondary = append(secondary, m.detailSprintTeamParts(detail, hasDetail)...)
+	secondary = append(secondary, m.detailSprintTeamParts(detail, hasDetail, " ▾")...)
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
 		secondary = append(secondary, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
@@ -799,19 +799,26 @@ func (m Model) renderDetailControlStrip(width int) string {
 	return firstLine + "\n" + secondLine
 }
 
-// detailSprintTeamParts renders the read-only Sprint and Team header parts.
-// Sprint shows once the Sprint field was fetched with the ticket; Team shows
-// only when a default team field is configured.
-func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool) []string {
+// detailSprintTeamParts renders the Sprint and Team header fields, which are
+// edited like Status, Priority, and Assignee. Sprint shows once the Sprint
+// field was fetched with the ticket, or while it is focused; Team shows only
+// when a default team field is configured. editMarker is appended to each
+// value ("▾" in the control strip).
+func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, editMarker string) []string {
 	if !hasDetail {
 		return nil
 	}
+	focused := m.focusedDetailTargetID()
 	var parts []string
-	if detail.SprintKnown {
-		parts = append(parts, m.detailMetaPart("Sprint", detailSprintLabel(detail.Sprint)))
+	if detail.SprintKnown || focused == "sprint" {
+		label := "Unknown"
+		if detail.SprintKnown {
+			label = detailSprintLabel(detail.Sprint)
+		}
+		parts = append(parts, m.detailMetaPartWithStyle("Sprint", label+editMarker, focused == "sprint"))
 	}
 	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
-		parts = append(parts, m.detailMetaPart("Team", m.detailTeamLabel(detail)))
+		parts = append(parts, m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, focused == "team"))
 	}
 	return parts
 }
@@ -1131,7 +1138,11 @@ func (m Model) detailTargets() []detailTarget {
 		detailTarget{ID: "status", Label: "Status", Kind: detailTargetField},
 		detailTarget{ID: "priority", Label: "Priority", Kind: detailTargetField},
 		detailTarget{ID: "assignee", Label: "Assignee", Kind: detailTargetField},
+		detailTarget{ID: "sprint", Label: "Sprint", Kind: detailTargetField},
 	)
+	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
+		targets = append(targets, detailTarget{ID: "team", Label: "Team", Kind: detailTargetField})
+	}
 	for _, section := range sections {
 		if section.ID == "overview" {
 			continue
@@ -1335,6 +1346,10 @@ func (m Model) activateFocusedDetailTarget() (Model, tea.Cmd) {
 			return m.startAssigneePicker()
 		case "priority":
 			return m.startPriorityEditor()
+		case "sprint":
+			return m.startSprintPicker()
+		case "team":
+			return m.startGenericFieldEditor(m.defaultTeamFieldID)
 		}
 		return m, nil
 	}

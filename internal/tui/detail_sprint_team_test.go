@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/jcharette/jira-tui/internal/jira"
+	"github.com/jcharette/jira-tui/internal/worker"
 )
 
 func detailSprintTeamTestModel(t *testing.T, detail jira.IssueDetail, teamFieldID string) Model {
@@ -83,5 +85,155 @@ func TestDetailHeaderShowsSprintAndTeam(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func focusDetailTargetForTest(t *testing.T, model *Model, id string) {
+	t.Helper()
+	for index, target := range model.detailTargets() {
+		if target.ID == id {
+			model.detailFocus = index
+			return
+		}
+	}
+	t.Fatalf("detail target %q not found in %#v", id, model.detailTargets())
+}
+
+func pressEnter(t *testing.T, model Model) (Model, tea.Cmd) {
+	t.Helper()
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	return updated.(Model), cmd
+}
+
+func TestDetailTargetsIncludeSprintAndConfiguredTeam(t *testing.T) {
+	withoutTeam := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "")
+	ids := []string{}
+	for _, target := range withoutTeam.detailTargets() {
+		ids = append(ids, target.ID)
+	}
+	joined := strings.Join(ids, ",")
+	if !strings.Contains(joined, "status,priority,assignee,sprint") || strings.Contains(joined, "team") {
+		t.Fatalf("targets without team field = %s, want sprint after assignee and no team", joined)
+	}
+
+	withTeam := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "customfield_10104")
+	ids = ids[:0]
+	for _, target := range withTeam.detailTargets() {
+		ids = append(ids, target.ID)
+	}
+	if joined := strings.Join(ids, ","); !strings.Contains(joined, "assignee,sprint,team") {
+		t.Fatalf("targets with team field = %s, want team after sprint", joined)
+	}
+}
+
+func TestFocusedSprintFieldOpensPickerOnCurrentSprintWithBacklog(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{
+		Sprint:      jira.IssueSprint{ID: 301, Name: "Platform Sprint 25", State: "future"},
+		SprintKnown: true,
+	}, "")
+	model.defaultBoardID = 100
+	model.planningSprints = map[int][]jira.Sprint{100: {
+		{ID: 300, BoardID: 100, Name: "Platform Sprint 24", State: "active"},
+		{ID: 301, BoardID: 100, Name: "Platform Sprint 25", State: "future"},
+	}}
+	focusDetailTargetForTest(t, &model, "sprint")
+	if strip := model.renderDetailControlStrip(200); !strings.Contains(strip, "Sprint Platform Sprint 25 ▾") {
+		t.Fatalf("control strip %q should show the sprint as an editable field", strip)
+	}
+
+	next, cmd := pressEnter(t, model)
+	if cmd != nil {
+		t.Fatal("opening the sprint picker with loaded sprints should not submit work")
+	}
+	if !next.sprintFocus {
+		t.Fatal("enter on the focused Sprint field should open the sprint picker")
+	}
+	choices := next.sprintChoices()
+	if len(choices) != 3 || !choices[2].Backlog {
+		t.Fatalf("choices = %#v, want active, future, then Backlog", choices)
+	}
+	if next.selectedSprint != 1 || !strings.Contains(choices[1].Description, "current") {
+		t.Fatalf("cursor = %d, choices = %#v; want the cursor on the ticket's current future sprint", next.selectedSprint, choices)
+	}
+	view := next.render()
+	for _, want := range []string{"Platform Sprint 24", "Backlog", "remove from sprint"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("sprint picker missing %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestSprintPickerMovesTicketToBacklog(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{
+		Sprint:      jira.IssueSprint{ID: 300, Name: "Platform Sprint 24", State: "active"},
+		SprintKnown: true,
+	}, "")
+	model.defaultBoardID = 100
+	model.planningSprints = map[int][]jira.Sprint{100: {{ID: 300, BoardID: 100, Name: "Platform Sprint 24", State: "active"}}}
+	model.sprintFocus = true
+	model.selectedSprint = 1
+
+	next, cmd := pressEnter(t, model)
+	if cmd == nil || !next.sprintSubmitting || !next.sprintSubmitBacklog || next.sprintSubmitKey != "ABC-1" {
+		t.Fatalf("backlog submit state submitting=%v backlog=%v key=%q cmd=%v", next.sprintSubmitting, next.sprintSubmitBacklog, next.sprintSubmitKey, cmd != nil)
+	}
+
+	done, _ := next.handleMoveIssuesToSprintResult(worker.Result{
+		ID:                 next.activeSprintReqID,
+		Kind:               worker.KindMoveIssuesToSprint,
+		MoveIssuesToSprint: &worker.MoveIssuesToSprintResult{Backlog: true, IssueKeys: []string{"ABC-1"}},
+	})
+	if done.sprintFocus || done.detailNotice != "ABC-1 moved to the backlog." {
+		t.Fatalf("after backlog move focus=%v notice=%q", done.sprintFocus, done.detailNotice)
+	}
+	if _, cached := done.details["ABC-1"]; cached {
+		t.Fatal("the stale detail should be dropped so the header reloads the new sprint")
+	}
+}
+
+func TestSprintPickerSkipsMoveToCurrentSprint(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "")
+	model.defaultBoardID = 100
+	model.planningSprints = map[int][]jira.Sprint{100: {{ID: 300, BoardID: 100, Name: "Platform Sprint 24", State: "active"}}}
+	model.sprintFocus = true
+	model.selectedSprint = 1 // Backlog, where the ticket already is.
+
+	next, cmd := pressEnter(t, model)
+	if cmd != nil || next.sprintSubmitting {
+		t.Fatal("choosing the ticket's current sprint should not write to Jira")
+	}
+	if next.detailNotice != "ABC-1 is already in Backlog." {
+		t.Fatalf("notice = %q", next.detailNotice)
+	}
+}
+
+func TestFocusedTeamFieldOpensTeamEditorAndPatchesHeader(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{
+		Issue:       jira.Issue{TeamID: "10500", TeamName: "Platform"},
+		SprintKnown: true,
+	}, "customfield_10104")
+	focusDetailTargetForTest(t, &model, "team")
+
+	next, _ := pressEnter(t, model)
+	if !next.genericFieldFocus || next.genericFieldEditingID != "customfield_10104" {
+		t.Fatalf("enter on Team should edit the configured team field, focus=%v id=%q", next.genericFieldFocus, next.genericFieldEditingID)
+	}
+
+	next.activeGenericFieldReqID = 77
+	next.genericFieldSubmitKey = "ABC-1"
+	done := next.handleUpdateEditFieldResult(worker.Result{
+		ID:   77,
+		Kind: worker.KindUpdateEditField,
+		UpdateEditField: &worker.UpdateEditFieldResult{
+			Key:   "ABC-1",
+			Field: jira.EditField{ID: "customfield_10104", Name: "Assigned Team"},
+			Value: jira.EditFieldValue{FieldID: "customfield_10104", Option: jira.FieldOption{ID: "10501", Name: "Payments"}},
+		},
+	})
+	if detail := done.details["ABC-1"]; detail.TeamID != "10501" || detail.TeamName != "Payments" {
+		t.Fatalf("team after save = %q/%q, want the saved option", detail.TeamID, detail.TeamName)
+	}
+	if strip := done.renderDetailControlStrip(200); !strings.Contains(strip, "Team Payments ▾") {
+		t.Fatalf("control strip %q should show the saved team", strip)
 	}
 }
