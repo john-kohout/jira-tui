@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jcharette/jira-tui/internal/cache"
 	"github.com/jcharette/jira-tui/internal/config"
 	"github.com/jcharette/jira-tui/internal/jira"
 )
@@ -291,14 +292,79 @@ func TestSwitchingToBacklogReloadsAViewCappedAtTheListLimit(t *testing.T) {
 	}
 }
 
-func TestSwitchingToBacklogKeepsACompleteView(t *testing.T) {
-	model := newBacklogTestModel(t)
+func TestSwitchingToBacklogAfterRestartReloadsTheDiskCachedListView(t *testing.T) {
+	const namespace = "https://example.atlassian.net"
+	now := time.Now()
+	store := newFakeActiveViewStore()
+	store.record = cache.ActiveViewRecord{
+		Namespace: namespace,
+		CacheKey:  activeIssueViewCacheKey("project = ABC", false),
+		Issues:    []jira.Issue{{Key: "ABC-1"}},
+		SyncedAt:  now,
+		FreshTill: now.Add(time.Minute),
+		CappedAt:  maxIssues,
+	}
+	model := NewModel(&fakeIssueSearcher{}, "project = ABC", WithActiveViewStore(store, namespace))
+	t.Cleanup(model.workers.Stop)
+	if len(model.issues) != 1 || model.refreshing {
+		t.Fatalf("issues = %d refreshing = %v, want the fresh disk record hydrated", len(model.issues), model.refreshing)
+	}
+	before := model.activeRequestID
+
+	model = pressBacklogKey(t, model, "L")
+	model = pressBacklogKey(t, model, "L")
+	if model.issueLayout != issueLayoutBacklog {
+		t.Fatalf("layout = %v", model.issueLayout)
+	}
+	if model.activeRequestID == before {
+		t.Fatal("entering Backlog must load the 500-issue view, not reuse the 50-issue record")
+	}
+}
+
+func TestSwitchingToBacklogRestoresTheCeilingNoteFromDisk(t *testing.T) {
+	const namespace = "https://example.atlassian.net"
+	now := time.Now()
+	store := newFakeActiveViewStore()
+	store.record = cache.ActiveViewRecord{
+		Namespace: namespace,
+		CacheKey:  activeIssueViewCacheKey("project = ABC", false) + "\x00limit=500",
+		Issues:    []jira.Issue{{Key: "ABC-1"}, {Key: "ABC-2"}},
+		SyncedAt:  now,
+		FreshTill: now.Add(time.Minute),
+		CappedAt:  backlogMaxIssues,
+	}
+	model := NewModel(&fakeIssueSearcher{}, "project = ABC", WithActiveViewStore(store, namespace))
+	t.Cleanup(model.workers.Stop)
+	model.loading = false
 	model.issueLayout = issueLayoutPlanning
 	before := model.activeRequestID
 
 	model = pressBacklogKey(t, model, "L")
 	if model.activeRequestID != before {
-		t.Fatalf("activeRequestID = %d, want no reload when every issue is loaded", model.activeRequestID)
+		t.Fatalf("activeRequestID = %d, want the fresh Backlog record reused without a search", model.activeRequestID)
+	}
+	if len(model.issues) != 2 || model.backlogCapNote() != "showing first 500" {
+		t.Fatalf("issues = %d note = %q", len(model.issues), model.backlogCapNote())
+	}
+}
+
+func TestBacklogSubtaskWithoutSprintFollowsItsParent(t *testing.T) {
+	issues := []jira.Issue{
+		{Key: "SERV-1", Summary: "Story", Sprints: []jira.Sprint{backlogActiveSprint}},
+		{Key: "SERV-9", Summary: "Unplanned"},
+		{Key: "SERV-2", Summary: "Closed subtask", IsSubtask: true, ParentKey: "SERV-1"},
+		{Key: "SERV-3", Summary: "Orphan subtask", IsSubtask: true, ParentKey: "SERV-404"},
+	}
+
+	sections := buildBacklogSections(issues, nil)
+	if len(sections) != 2 {
+		t.Fatalf("sections = %v", backlogSectionKeys(sections))
+	}
+	if !reflect.DeepEqual(sections[0].issues, []int{0, 2}) {
+		t.Fatalf("active sprint issues = %v, want the story and its subtask", sections[0].issues)
+	}
+	if !reflect.DeepEqual(sections[1].issues, []int{1, 3}) {
+		t.Fatalf("backlog issues = %v, want only issues without a sprint or a loaded parent", sections[1].issues)
 	}
 }
 

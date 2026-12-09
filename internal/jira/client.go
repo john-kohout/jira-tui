@@ -718,14 +718,13 @@ func (c *Client) GetIssue(ctx context.Context, key string) (IssueDetail, error) 
 	if c.rest != nil {
 		// A failed lookup hides the sprint instead of failing the ticket.
 		sprintFieldID, sprintErr := c.sprintFieldID(ctx)
-		if sprintErr == nil && sprintFieldID != "" {
-			fields = append(fields, sprintFieldID)
-		}
-		response, err := c.getIssueDetailREST(ctx, key, fields)
+		planning := c.planningFieldIDs(ctx)
+		response, err := c.getIssueDetailREST(ctx, key, append(fields, planning.fieldList()...))
 		if err != nil {
 			return IssueDetail{}, err
 		}
 		detail := c.parseIssueDetail(&response.IssueScheme, response.RawFields)
+		planning.apply(&detail.Issue, response.RawFields)
 		if sprintErr == nil {
 			detail.SprintKnown = true
 			if sprintFieldID != "" {

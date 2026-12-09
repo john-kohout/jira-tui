@@ -151,9 +151,19 @@ func buildBacklogSections(issues []jira.Issue, keep func(jira.Issue) bool) []bac
 	var sprints []backlogSection
 	byKey := make(map[string]int)
 	backlog := backlogSection{key: backlogSectionKey, backlog: true}
+	parents := make(map[string]jira.Issue, len(issues))
+	for _, issue := range issues {
+		parents[issue.Key] = issue
+	}
 	for index, issue := range issues {
 		visible := keep == nil || keep(issue)
-		sprint, ok := backlogSprintFor(issue)
+		// Subtasks built from a parent's subtask list carry no sprint data, and
+		// Jira lists them with their parent anyway.
+		placed := issue
+		if parent, ok := parents[issue.ParentKey]; ok && issue.IsSubtask && len(issue.Sprints) == 0 {
+			placed = parent
+		}
+		sprint, ok := backlogSprintFor(placed)
 		if !ok {
 			backlog.issues = append(backlog.issues, index)
 			if visible {

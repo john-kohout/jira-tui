@@ -166,8 +166,12 @@ func TestIssueLayoutModeCyclesWithoutChangingIssueScope(t *testing.T) {
 			if cmd == nil || !model.commentsLoading || model.commentsRequestKey != "ABC-1" {
 				t.Fatalf("entering Workbench should load selected comments, cmd=%v loading=%v key=%q", cmd != nil, model.commentsLoading, model.commentsRequestKey)
 			}
+		} else if want == issueLayoutBacklog {
+			if cmd == nil {
+				t.Fatal("entering Backlog should load its 500-issue view")
+			}
 		} else if cmd != nil {
-			t.Fatal("non-Workbench layout cycling should remain local")
+			t.Fatal("other layout cycling should remain local")
 		}
 		if model.issueLayout != want {
 			t.Fatalf("issueLayout = %v, want %v", model.issueLayout, want)

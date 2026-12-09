@@ -1730,8 +1730,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.issueLayout == issueLayoutWorkbench {
 					return m.startSelectedIssuePrefetch()
 				}
-				// A search still in flight was sized for the previous layout.
-				if m.issueLayout == issueLayoutBacklog && (m.loading || m.refreshing || (m.issuesCappedAt > 0 && m.issuesCappedAt < backlogMaxIssues)) {
+				if m.issueLayout == issueLayoutBacklog {
 					return m.startRefreshWithCache(true, worker.PriorityForeground)
 				}
 				return m, nil

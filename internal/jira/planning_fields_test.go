@@ -107,3 +107,30 @@ func TestSearchIssuesLoadsWithoutFieldMetadata(t *testing.T) {
 		t.Fatalf("field metadata calls = %d, want a retry after a failed lookup", len(calls))
 	}
 }
+
+func TestGetIssueReadsSprintsAndStoryPoints(t *testing.T) {
+	rest := &routedRESTConnector{routes: []restRoute{
+		{match: "rest/api/3/field", body: planningFieldMetadata},
+		{match: "rest/api/3/issue/SERV-1", body: `{"key": "SERV-1", "fields": {
+			"summary": "Parent story",
+			"customfield_10020": [{"id": 9, "name": "Sprint 09", "state": "active"}],
+			"customfield_10016": 5
+		}}`},
+	}}
+	client := &Client{baseURL: "https://example.atlassian.net", rest: rest}
+
+	detail, err := client.GetIssue(context.Background(), "SERV-1")
+	if err != nil {
+		t.Fatalf("GetIssue() error = %v", err)
+	}
+	if len(detail.Sprints) != 1 || detail.Sprints[0].ID != 9 || detail.Sprints[0].State != "active" {
+		t.Fatalf("sprints = %#v", detail.Sprints)
+	}
+	if detail.StoryPoints == nil || *detail.StoryPoints != 5 {
+		t.Fatalf("story points = %v", detail.StoryPoints)
+	}
+	calls := rest.callsContaining("rest/api/3/issue/SERV-1")
+	if len(calls) != 1 || !strings.Contains(calls[0], "customfield_10020") {
+		t.Fatalf("issue calls = %v, want the sprint field requested", calls)
+	}
+}

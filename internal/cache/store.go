@@ -41,6 +41,7 @@ type ActiveViewRecord struct {
 	Issues    []jira.Issue
 	SyncedAt  time.Time
 	FreshTill time.Time
+	CappedAt  int
 }
 
 type QueryHistorySource string
@@ -253,14 +254,15 @@ func (s *Store) PutActiveView(ctx context.Context, record ActiveViewRecord) erro
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `
-INSERT INTO active_views(namespace, cache_key, issues_json, synced_at_unix_nano, fresh_till_unix_nano, updated_at_unix_nano)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO active_views(namespace, cache_key, issues_json, synced_at_unix_nano, fresh_till_unix_nano, capped_at, updated_at_unix_nano)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(namespace, cache_key) DO UPDATE SET
 	issues_json = excluded.issues_json,
 	synced_at_unix_nano = excluded.synced_at_unix_nano,
 	fresh_till_unix_nano = excluded.fresh_till_unix_nano,
+	capped_at = excluded.capped_at,
 	updated_at_unix_nano = excluded.updated_at_unix_nano
-`, record.Namespace, record.CacheKey, string(payload), record.SyncedAt.UnixNano(), record.FreshTill.UnixNano(), time.Now().UnixNano())
+`, record.Namespace, record.CacheKey, string(payload), record.SyncedAt.UnixNano(), record.FreshTill.UnixNano(), record.CappedAt, time.Now().UnixNano())
 	return err
 }
 
@@ -276,11 +278,12 @@ func (s *Store) GetActiveView(ctx context.Context, namespace string, cacheKey st
 	var payload string
 	var syncedAtUnixNano int64
 	var freshTillUnixNano int64
+	var cappedAt int
 	err := s.db.QueryRowContext(ctx, `
-SELECT issues_json, synced_at_unix_nano, fresh_till_unix_nano
+SELECT issues_json, synced_at_unix_nano, fresh_till_unix_nano, capped_at
 FROM active_views
 WHERE namespace = ? AND cache_key = ?
-`, namespace, cacheKey).Scan(&payload, &syncedAtUnixNano, &freshTillUnixNano)
+`, namespace, cacheKey).Scan(&payload, &syncedAtUnixNano, &freshTillUnixNano, &cappedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ActiveViewRecord{}, false, nil
 	}
@@ -297,6 +300,7 @@ WHERE namespace = ? AND cache_key = ?
 		Issues:    issues,
 		SyncedAt:  time.Unix(0, syncedAtUnixNano),
 		FreshTill: time.Unix(0, freshTillUnixNano),
+		CappedAt:  cappedAt,
 	}, true, nil
 }
 
@@ -957,5 +961,16 @@ CREATE TABLE IF NOT EXISTS expanded_children (
 );
 CREATE INDEX IF NOT EXISTS expanded_children_updated_at_idx ON expanded_children(updated_at_unix_nano);
 `)
+	if err != nil {
+		return err
+	}
+	// Stores created before the column existed get it added in place.
+	var hasCappedAt int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('active_views') WHERE name = 'capped_at'`).Scan(&hasCappedAt); err != nil {
+		return err
+	}
+	if hasCappedAt == 0 {
+		_, err = s.db.ExecContext(ctx, `ALTER TABLE active_views ADD COLUMN capped_at INTEGER NOT NULL DEFAULT 0`)
+	}
 	return err
 }

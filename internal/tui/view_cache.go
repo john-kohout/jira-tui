@@ -202,6 +202,7 @@ func (m Model) cachedPersistentActiveIssueView(jql string) (issueViewCacheRecord
 		Issues:    append([]jira.Issue(nil), record.Issues...),
 		SyncedAt:  record.SyncedAt,
 		FreshTill: record.FreshTill,
+		CappedAt:  record.CappedAt,
 	}
 	if !m.activeIssueViewCacheDisplayable(cached) {
 		return issueViewCacheRecord{}, false
@@ -239,6 +240,7 @@ func (m Model) persistActiveIssueView(jql string, record issueViewCacheRecord) {
 		Issues:    append([]jira.Issue(nil), record.Issues...),
 		SyncedAt:  record.SyncedAt,
 		FreshTill: record.FreshTill,
+		CappedAt:  record.CappedAt,
 	})
 }
 
