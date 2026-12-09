@@ -31,6 +31,9 @@ func (m Model) renderHeader(layout browserLayout) string {
 	if planning := m.planningSprintLabel(); planning != "" {
 		rightParts = append(rightParts, planning)
 	}
+	if hint := m.builtInViewUpdateHint(); hint != "" {
+		rightParts = append(rightParts, m.theme.Selected.Render(hint))
+	}
 	if m.notificationToastVisible() {
 		rightParts = append(rightParts, m.theme.Selected.Render(m.notificationToast))
 	}

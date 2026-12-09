@@ -137,7 +137,14 @@ func (m Model) queryViewTemplates() []config.IssueView {
 	if project == "" {
 		project = projectKeyFromJQL(m.jql)
 	}
-	return config.DefaultViews(project)
+	scope := m.builtInViewBaseScope()
+	if m.builtInViewScopeKnown {
+		scope = m.builtInViewScope
+	}
+	if !strings.EqualFold(project, scope.Project) {
+		return config.DefaultViews(project)
+	}
+	return config.BuiltInViews(scope)
 }
 
 func suggestQueryViewName(jql string) string {

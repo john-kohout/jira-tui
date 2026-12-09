@@ -932,7 +932,7 @@ func (m Model) configFromFields() (config.Config, error) {
 	if cfg.DefaultJQL == "" || cfg.DefaultJQL == config.Defaults().DefaultJQL {
 		cfg.DefaultJQL = config.DefaultJQLForProject(cfg.DefaultProject)
 	}
-	cfg.Views = config.DefaultViews(cfg.DefaultProject)
+	cfg.Views = config.BuiltInViews(config.ViewScopeFromConfig(cfg))
 	if len(cfg.Views) > 0 {
 		cfg.ActiveView = cfg.Views[0].Name
 	}

@@ -195,6 +195,12 @@ jql = "project = ABC AND resolution = Unresolved ORDER BY updated DESC"
 [[views.saved]]
 name = "Current Sprint"
 jql = "project = ABC AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
+# With default_board_id set, accepting the in-app view update makes this
+#   jql = "filter = <board filter id> AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
+# With only a team set, the generated view is scoped by the team field:
+#   jql = "project = ABC AND cf[10001] = 17 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
+# and a "My Team" view follows it:
+#   jql = "project = ABC AND cf[10001] = 17 AND resolution = Unresolved ORDER BY updated DESC"
 
 [[views.saved]]
 name = "Watching"
@@ -495,6 +501,13 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
 - The query modal includes a `Views` mode for saved-view maintenance. Users can rename, reorder,
   delete, toggle `include_children`, or copy a saved view's JQL back into the direct editor for
   review without triggering Jira reads.
+- Built-in views follow the board and team settings. Views generated without a Jira client (first
+  run, the config editor) use the team clause when a team is set. At startup, if any saved view
+  still exactly matches a built-in view's generated name, JQL, and children flag, the TUI looks up
+  the default board's filter (`GET /rest/agile/1.0/board/{id}/configuration`) and offers to move
+  those views to the board/team form, adding My Team when a team is set. The header shows
+  `view update`; `u` in the Views tab writes the update and `x` declines it for the session. Edited
+  views are never changed, and nothing is written without the confirmation.
 - Fetches read-only issue details for the selected issue through the worker pool, caches details by
   issue key, and ignores stale detail responses when selection changes. Issue detail uses
   short-lived TTL freshness tracking via `github.com/jellydator/ttlcache/v3`: fresh cached detail

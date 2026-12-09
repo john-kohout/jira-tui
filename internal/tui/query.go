@@ -135,6 +135,13 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.moveSelectedSavedView(1)
 		case "K":
 			m.moveSelectedSavedView(-1)
+		case "u":
+			return m.applyBuiltInViewUpdate()
+		case "x":
+			if m.pendingBuiltInViewUpdate().Pending() {
+				m.builtInViewUpdateDismissed = true
+				m.detailNotice = "Built-in views left as they are."
+			}
 		}
 		return m, nil
 	}
@@ -330,6 +337,7 @@ func (m Model) renderQueryModal(layout browserLayout) string {
 	} else if m.queryMode == queryModeRecent {
 		lines = append(lines, m.renderQueryHistory(bodyWidth)...)
 	} else if m.queryMode == queryModeViews {
+		lines = append(lines, m.renderBuiltInViewUpdateOffer(bodyWidth)...)
 		lines = append(lines, m.renderSavedViews(bodyWidth)...)
 	} else {
 		lines = append(lines, m.configuredQueryJQLEditor(bodyWidth, 4).View())
@@ -418,7 +426,11 @@ func (m Model) queryFooterText() string {
 		if len(m.views) == 0 {
 			return "tab direct JQL  esc cancel"
 		}
-		return "j/k select  enter Open view  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
+		footer := "j/k select  enter Open view  r rename  d delete  i children  J/K move  tab JQL  esc cancel"
+		if m.pendingBuiltInViewUpdate().Pending() {
+			footer = "u update built-ins  x not now  " + footer
+		}
+		return footer
 	}
 	return submitKey + " Run JQL  ctrl+v save view  tab AI  esc cancel"
 }

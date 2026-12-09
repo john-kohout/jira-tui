@@ -150,7 +150,9 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 ### Browse And Triage
 
 - Saved views for assigned work, created/reported work, project open work, current sprint, watched
-  issues, and epics.
+  issues, and epics. With `queries.default_board_id` set, Current Sprint searches that board's
+  filter instead of the whole project; with only a team set (`default_team_field_id` and
+  `default_team_id`), it filters on the team field, and a My Team view lists the team's open tickets.
 - `L` switches local layouts: Lanes, Table, Workbench, Planning where sprint metadata is useful,
   and Backlog, which groups the view by sprint like Jira's board backlog.
 - `f` toggles the local active-ticket filter without changing JQL or cached issue data.
@@ -165,6 +167,10 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 - Recent direct and AI-generated queries can be rerun or copied back into the editor.
 - `v` saves the current query as a named view from inside the app.
 - Saved views can be renamed, reordered, deleted, and configured for automatic child loading.
+- Saved views that still hold an older built-in view's exact name and JQL can be updated to the
+  board/team-scoped form: the header shows `view update`, and `u` in the query screen's Views tab
+  applies it (`x` declines for the session). The config file is never rewritten without that
+  confirmation, and edited views are never touched.
 
 ### Read And Act On Tickets
 
