@@ -1277,6 +1277,7 @@ func (m *Model) moveDetailFocus(delta int) {
 	m.assigneeFocus = false
 	m.summaryFocus = false
 	m.worklogListFocus = false
+	m.commentFocus = false
 	m.restoreDetailSectionOffset()
 }
 

@@ -445,6 +445,29 @@ func TestDetailLeftRightMoveWithinFocusedRow(t *testing.T) {
 	}
 }
 
+func TestDetailMovingOffCommentsDropsCommentFocus(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	press := func(m Model, key tea.Key) Model {
+		t.Helper()
+		updated, _ := m.Update(tea.KeyPressMsg(key))
+		return updated.(Model)
+	}
+	focusDetailSectionForTest(t, &model, "Comments")
+	model = press(model, tea.Key{Code: tea.KeyEnter})
+	if !model.commentFocus {
+		t.Fatal("expected enter on Comments to focus the comment list")
+	}
+
+	next := press(model, tea.Key{Text: "l", Code: 'l'})
+	assertFocusedDetailSection(t, next, "Worklog")
+	if next.commentFocus {
+		t.Fatal("moving to Worklog should drop comment focus")
+	}
+	if up := press(next, tea.Key{Code: tea.KeyUp}); !up.fieldsFocus {
+		t.Fatalf("up at the top of Worklog should focus the field row, comment=%v", up.commentFocus)
+	}
+}
+
 func TestDetailOnlyFocusedRowShowsActiveMarker(t *testing.T) {
 	model := newTicketDetailActionContractModel(t)
 
