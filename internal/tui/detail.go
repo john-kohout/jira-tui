@@ -1251,8 +1251,11 @@ func (m Model) renderDetailTab(section detailSection, active bool, compact bool)
 	if section.Badge != "" {
 		label += " " + section.Badge
 	}
-	if active {
+	if active && !m.fieldsFocus && !m.summaryFocus {
 		return m.theme.Selected.Render("> " + label)
+	}
+	if active {
+		return m.theme.Text.Underline(true).Render(label)
 	}
 	return m.theme.Muted.Render(label)
 }

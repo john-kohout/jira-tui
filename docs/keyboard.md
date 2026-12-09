@@ -64,7 +64,7 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 
 | Key | Action |
 | --- | --- |
-| `tab` / `shift+tab` | Move to the next or previous section, or field in the field row |
+| `tab` / `shift+tab`, `←` / `→` | Move to the next or previous section, or field in the field row |
 | `j/k` | Scroll detail content or move inside focused lists |
 | `↑` / `↓` | At the top of a section, move up to the field row, then the title; down moves back |
 | `enter` | Activate focused section, or edit the focused field |

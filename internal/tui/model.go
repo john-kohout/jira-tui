@@ -1455,6 +1455,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.switchView(1)
+		case "left", "right":
+			if m.mode == modeDetail && !m.summaryFocus && !m.transitionFocus && !m.priorityFocus {
+				delta := 1
+				if msg.String() == "left" {
+					delta = -1
+				}
+				if m.fieldsFocus {
+					m.moveDetailField(delta)
+				} else {
+					m.moveDetailFocus(delta)
+				}
+				return m, nil
+			}
 		case "o":
 			if m.mode == modeDetail && m.linkFocus {
 				return m.openSelectedDetailLink()

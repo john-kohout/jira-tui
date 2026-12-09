@@ -404,6 +404,54 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 	}
 }
 
+func TestDetailLeftRightMoveWithinFocusedRow(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	press := func(m Model, code rune) Model {
+		t.Helper()
+		updated, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: code}))
+		return updated.(Model)
+	}
+
+	next := press(model, tea.KeyRight)
+	if got := next.focusedDetailTargetID(); got != "workbench" {
+		t.Fatalf("right in sections focused %q, want workbench", got)
+	}
+	if got := press(next, tea.KeyLeft).focusedDetailTargetID(); got != "overview" {
+		t.Fatalf("left in sections focused %q, want overview", got)
+	}
+
+	fields := press(model, tea.KeyUp)
+	fields = press(fields, tea.KeyRight)
+	if !fields.detailFieldFocused("priority") || fields.focusedDetailTargetID() != "overview" {
+		t.Fatalf("right in field row: priority=%v section=%q", fields.detailFieldFocused("priority"), fields.focusedDetailTargetID())
+	}
+	if fields = press(fields, tea.KeyLeft); !fields.detailFieldFocused("status") {
+		t.Fatalf("left in field row should return to status, selected=%d", fields.selectedDetailField)
+	}
+
+	title := press(fields, tea.KeyUp)
+	if title = press(title, tea.KeyRight); !title.summaryFocus || title.focusedDetailTargetID() != "overview" {
+		t.Fatalf("right on the title should not move: summary=%v section=%q", title.summaryFocus, title.focusedDetailTargetID())
+	}
+}
+
+func TestDetailOnlyFocusedRowShowsActiveMarker(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+
+	if tabs := model.renderDetailTabs(160); !strings.Contains(tabs, "> Overview") {
+		t.Fatalf("sections row should show the active marker while focused: %q", tabs)
+	}
+	model.fieldsFocus = true
+	if tabs := model.renderDetailTabs(160); strings.Contains(tabs, ">") || !strings.Contains(tabs, "Overview") {
+		t.Fatalf("sections row should drop the active marker while the field row is focused: %q", tabs)
+	}
+	model.fieldsFocus = false
+	model.summaryFocus = true
+	if tabs := model.renderDetailTabs(160); strings.Contains(tabs, ">") {
+		t.Fatalf("sections row should drop the active marker while the title is focused: %q", tabs)
+	}
+}
+
 func TestDetailFieldRowEnterOpensFocusedPicker(t *testing.T) {
 	model := newTicketDetailActionContractModel(t)
 	model.fieldsFocus = true

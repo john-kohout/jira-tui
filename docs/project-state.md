@@ -563,7 +563,9 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
 - Focused ticket detail keeps editable fields out of the `tab` cycle: `tab` and `shift+tab` move
   only between the sections shown as tabs. `↑` at the top of a section focuses a field row where
   `tab` cycles Status, Priority, and Assignee and `enter` edits; `↑` again focuses the title, and
-  `↓`/`esc` move back. Each field also has its own letter (`s` Summary, `t` Status, `p` Priority,
+  `↓`/`esc` move back. `←`/`→` move within the focused row like `tab`/`shift+tab`; `h`/`l` keep
+  their Hierarchy/Links jumps. Only the focused row shows the `>` marker; the current section is
+  underlined while the field row or title has focus. Each field also has its own letter (`s` Summary, `t` Status, `p` Priority,
   `u` Assignee).
 - Key bindings should prefer one clear semantic path per workflow. Conventional navigation aliases
   are acceptable when they mean the same thing, but unrelated keys should not duplicate the same
