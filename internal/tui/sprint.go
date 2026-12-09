@@ -47,13 +47,14 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 }
 
 // currentSprintChoiceIndex starts the picker on the ticket's current sprint,
-// or on the backlog when the ticket is in no open sprint.
+// or on the backlog when the ticket is in no open sprint. It returns -1 (no
+// selection) when the ticket's sprint is not among the choices.
 func (m Model) currentSprintChoiceIndex(choices []sprintChoice) int {
 	current, known := m.selectedIssueSprint()
+	if !known {
+		return 0
+	}
 	for index, choice := range choices {
-		if !known {
-			break
-		}
 		if choice.Backlog && current.ID == 0 {
 			return index
 		}
@@ -61,7 +62,7 @@ func (m Model) currentSprintChoiceIndex(choices []sprintChoice) int {
 			return index
 		}
 	}
-	return 0
+	return -1
 }
 
 func (m Model) selectedIssueSprint() (jira.IssueSprint, bool) {
@@ -112,11 +113,10 @@ func (m Model) renderSprintDialog(width int) string {
 	case len(choices) <= 1:
 		lines = append(lines, m.theme.Muted.Render("No active or future sprints found. Set Default Board ID in jira config if needed."))
 	}
-	cursor := clamp(m.selectedSprint, 0, len(choices)-1)
 	for index, choice := range choices {
 		marker := " "
 		labelStyle := m.theme.Text
-		if index == cursor {
+		if index == m.selectedSprint {
 			marker = ">"
 			labelStyle = m.theme.Selected
 		}
@@ -145,11 +145,11 @@ func (m Model) submitSelectedSprint() (Model, tea.Cmd) {
 		return m, nil
 	}
 	choices := m.sprintChoices()
-	if len(choices) == 0 {
-		m.detailNotice = "No sprint selected."
+	if m.selectedSprint < 0 || m.selectedSprint >= len(choices) {
+		m.detailNotice = "Choose a sprint first."
 		return m, nil
 	}
-	choice := choices[clamp(m.selectedSprint, 0, len(choices)-1)]
+	choice := choices[m.selectedSprint]
 	if current, known := m.selectedIssueSprint(); known && choice.Backlog == (current.ID == 0) && (choice.Backlog || choice.Sprint.ID == current.ID) {
 		m.sprintFocus = false
 		m.detailNotice = selected.Key + " is already in " + choice.Label + "."

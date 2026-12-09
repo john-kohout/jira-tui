@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -213,6 +214,41 @@ func TestSprintPickerRefusesSubmitWhileSprintsLoad(t *testing.T) {
 	again, cmd := pressEnter(t, next)
 	if cmd != nil || again.sprintSubmitting {
 		t.Fatal("enter while board sprints load must not submit a move")
+	}
+}
+
+func TestSprintPickerStartsWithoutSelectionWhenCurrentSprintIsNotListed(t *testing.T) {
+	model := detailSprintTeamTestModel(t, jira.IssueDetail{
+		Sprint:      jira.IssueSprint{ID: 300, Name: "Platform Sprint 24", State: "active"},
+		SprintKnown: true,
+	}, "")
+	model.defaultBoardID = 100
+	model.planningSprintsErr = errors.New("boom")
+	model.planningSprints = map[int][]jira.Sprint{}
+
+	opened, _ := model.startSprintPicker()
+	if !opened.sprintFocus || opened.selectedSprint != -1 {
+		t.Fatalf("focus=%v cursor=%d, want the picker open with no row selected", opened.sprintFocus, opened.selectedSprint)
+	}
+	if strings.Contains(opened.render(), "> Backlog") {
+		t.Fatal("Backlog must not be marked selected when the ticket's active sprint is not listed")
+	}
+
+	next, cmd := pressEnter(t, opened)
+	if cmd != nil || next.sprintSubmitting {
+		t.Fatal("enter with no selection must not move the ticket out of its active sprint")
+	}
+	if !next.sprintFocus || next.detailNotice != "Choose a sprint first." {
+		t.Fatalf("focus=%v notice=%q", next.sprintFocus, next.detailNotice)
+	}
+
+	next.moveSelectedSprint(1)
+	if next.selectedSprint != 0 {
+		t.Fatalf("cursor after j = %d, want the first row", next.selectedSprint)
+	}
+	moved, cmd := pressEnter(t, next)
+	if cmd == nil || !moved.sprintSubmitting || !moved.sprintSubmitBacklog {
+		t.Fatal("choosing Backlog explicitly should submit the move")
 	}
 }
 
