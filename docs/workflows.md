@@ -79,8 +79,9 @@ and run sprint ceremonies without leaving the app.
 The Sprint plan section lists the board's active and future sprints with committed story points,
 issue counts, unestimated issues, and the sprint goal. Story points come from the board's estimation
 field, discovered from Jira metadata (the board configuration, then the Jira field list). Boards
-that estimate with time tracking fall back to the field list. If Jira has no story point field, the panel shows issue counts only. Sub-tasks are left out of point totals
-because they follow their parent issue.
+that estimate with time tracking fall back to the field list. If Jira has no story point field, the
+panel shows issue counts only. Sub-tasks are left out of point totals because they follow their
+parent issue.
 
 The sprint being planned defaults to the next future sprint. Press `<` or `>` to plan a different
 open sprint. Its per-assignee breakdown shows points, issue count, and open issues for each person.
@@ -94,8 +95,8 @@ Sprint Actions (`S`) change sprints on the board set by `Default Board ID` (`que
 They are unavailable until that is configured.
 
 - **Close the active sprint.** The dialog reloads the sprint's issues from Jira, then shows how
-  many issues are done and how many are incomplete. Choose whether incomplete issues move to the next future sprint or to the backlog.
-  The app moves them first, then marks the sprint closed.
+  many issues are done and how many are incomplete. Choose whether incomplete issues move to the
+  next future sprint or to the backlog. The app moves them first, then marks the sprint closed.
 - **Start a sprint.** Starts the planned future sprint, or the next one if you are planning the
   active sprint. Name, start, and end are prefilled: the end date defaults to the board's usual
   sprint length (taken from the active sprint, otherwise two weeks). Add or change the goal before
