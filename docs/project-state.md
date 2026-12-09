@@ -66,6 +66,12 @@ jira commit ABC-123
 jira finish ABC-123
 ```
 
+Open the team standup screen for the active sprint:
+
+```bash
+jira standup
+```
+
 Use quick toil-ticket accounting:
 
 ```bash
@@ -239,6 +245,9 @@ max_items = 50
 [git]
 branch_template = "{key}-{summary_slug}"
 
+[standup]
+stale_days = 2
+
 [claude]
 enabled = false
 provider = "claude"
@@ -290,6 +299,16 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
 ## Current Behavior
 
 - Loads up to 50 Jira issues matching the active saved view JQL.
+- `S` on the issue list and `jira standup` open a read-only Standup screen. It loads the active
+  sprint of `queries.default_board_id` (or `project = <default_project> AND sprint in
+  openSprints()` without a board), filtered by the configured team field when one is set, through
+  one bounded `get_standup` worker request. Tickets arrive from changelog-expanded `search/jql`
+  pages; only tickets whose embedded changelog is truncated and that were updated inside the window
+  get a follow-up read of their newest changelog page. The Flagged field ID is discovered from
+  `/rest/api/3/field` once per client. Reports group by assignee (Unassigned last), list movement in
+  the last 24 weekday hours, and flag blocked (Flagged or open `is blocked by` link) and stale (in
+  progress, no update for `standup.stale_days` weekdays) tickets. Weekends are skipped in both the
+  window and the stale count.
 - Refreshes issues in the background on a configurable interval.
 - Routes Jira refresh work through a typed dispatcher and bounded worker pool powered by `ants`.
 - The TUI is the only frontend and must remain responsive. Jira IO, cache refresh, TTL expiry

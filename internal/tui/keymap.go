@@ -47,6 +47,7 @@ const (
 	keyContextCreate         keyContext = "Create Ticket"
 	keyContextToil           keyContext = "Create Toil"
 	keyContextQuery          keyContext = "Query"
+	keyContextStandup        keyContext = "Standup"
 )
 
 type keyBinding struct {
@@ -89,6 +90,8 @@ func (b keyBinding) bubbleKeyBindingForFullHelp() key.Binding {
 
 func activeKeyContext(m Model) keyContext {
 	switch {
+	case m.standupOpen:
+		return keyContextStandup
 	case m.mode == modeComment && m.mentionPickerOpen:
 		return keyContextMentionPicker
 	case m.mode == modeComment && m.commentConfirm:
@@ -207,6 +210,8 @@ func keyBindings(context keyContext) []keyBinding {
 		bindings = append(bindings, toilBindings()...)
 	case keyContextQuery:
 		bindings = append(bindings, queryBindings()...)
+	case keyContextStandup:
+		bindings = append(bindings, standupBindings()...)
 	}
 	return bindings
 }
@@ -225,6 +230,14 @@ func globalBindings(context keyContext) []keyBinding {
 		return []keyBinding{
 			{Keys: []string{"?"}, Label: "help", Description: "Open the keyboard help screen.", Group: "Global", Footer: true},
 			{Keys: []string{"ctrl+c"}, Label: "quit", Description: "Quit Jira.", Group: "Global"},
+		}
+	}
+	if context == keyContextStandup {
+		return []keyBinding{
+			{Keys: []string{"?"}, Label: "help", Description: "Open the keyboard help screen.", Group: "Global", Footer: true},
+			{Keys: []string{"ctrl+d"}, Label: "diagnostics", Description: "Open recent background worker and cache activity.", Group: "Global"},
+			{Keys: []string{"ctrl+n"}, Label: "notifications", Description: "Open persistent ticket notifications.", Group: "Global"},
+			{Keys: []string{"q", "ctrl+c"}, FooterKey: "q", Label: "quit", Description: "Quit Jira.", Group: "Global"},
 		}
 	}
 	if context == keyContextQuery {
@@ -268,10 +281,21 @@ func tableBindings() []keyBinding {
 		{Keys: []string{"/"}, Label: "query", Description: "Open direct JQL and AI-assisted JQL query input.", Group: "Views", Footer: true},
 		{Keys: []string{"v"}, Label: "new view", Description: "Save the current JQL as a named saved view.", Group: "Views"},
 		{Keys: []string{"L"}, Label: "layout", Description: "Cycle the issue list layout mode.", Group: "Views"},
+		{Keys: []string{"S"}, Label: "standup", Description: "Open the team standup: recent movement by person, blocked and stale flags.", Group: "Views"},
 		{Keys: []string{"tab", "]", "shift+tab", "["}, FooterKey: "tab", Label: "view", Description: "Switch saved issue views.", Group: "Views"},
 		{Keys: []string{"f"}, Label: "active", Description: "Toggle local active-status filtering for loaded issues.", Group: "Views"},
 		{Keys: []string{"o", "O"}, Label: "sort", Description: "Cycle issue table sorting forward or backward.", Group: "Views"},
 		{Keys: []string{"pgup", "pgdn", "space", "ctrl+b", "ctrl+f"}, FooterKey: "pgup/pgdn", Label: "page", Description: "Page through the issue table.", Group: "Navigation"},
+	}
+}
+
+func standupBindings() []keyBinding {
+	return []keyBinding{
+		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Select a standup ticket.", Group: "Standup", Footer: true},
+		{Keys: []string{"g", "G", "home", "end"}, FooterKey: "g/G", Label: "first/last", Description: "Jump to the first or last standup ticket.", Group: "Standup"},
+		{Keys: []string{"enter"}, Label: "open", Description: "Open the selected ticket detail; esc returns to standup.", Group: "Standup", Footer: true},
+		{Keys: []string{"r"}, Label: "refresh", Description: "Reload the active sprint and recent changes from Jira.", Group: "Standup", Footer: true},
+		{Keys: []string{"esc"}, Label: "back", Description: "Return to the issue list.", Group: "Standup", Footer: true},
 	}
 }
 

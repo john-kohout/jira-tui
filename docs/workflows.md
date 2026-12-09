@@ -116,6 +116,45 @@ Subtask creation is available from focused ticket actions and reuses the same me
 when the focused ticket is not an Epic. For Epic work, create a Story or Task under the Epic so the
 work appears on sprint boards.
 
+## Run Daily Standup
+
+Press `S` on the issue list, or start straight on the screen from the shell:
+
+```bash
+jira standup
+```
+
+Standup shows the active sprint of `queries.default_board_id`, limited to the configured team
+(`queries.default_team_field_id` and `queries.default_team_id`), grouped by assignee with
+Unassigned last. For each person it lists:
+
+- **Moved**: tickets with a status change or other field update since the same time on the previous
+  weekday, newest first, with the change (for example `To Do → In Progress`) and who made it. A
+  ticket whose only activity is a comment shows as `updated (comment or other activity)`.
+- **Still open**: in-progress tickets that did not move, plus any unfinished ticket that is
+  blocked. Blocked tickets sort first, then stale ones.
+
+Flags:
+
+- `BLOCKED` when the Jira Flagged (impediment) field is set or the ticket has an `is blocked by`
+  link to an issue that is not done. The line under the ticket says which.
+- `STALE Nd` when an in-progress ticket has had no Jira update for `standup.stale_days` weekdays
+  (default 2).
+
+Weekends do not count. The "moved" window is 24 weekday hours, so a Monday standup at 10:00 covers
+Friday 10:00 onward, and a ticket last touched Friday afternoon is not stale on Monday morning.
+
+Without a team configured, the screen shows the whole sprint and says so. Without a board, it shows
+every open sprint in `queries.default_project` and says so. Press `enter` on a ticket to open its
+detail, `esc` to come back, and `r` to reload. Standup never writes to Jira.
+
+To change the stale threshold:
+
+```toml
+[standup]
+stale_days = 3
+```
+
 ## Check Board Hygiene
 
 Audit your current unresolved assigned tickets and their children for board visibility problems:

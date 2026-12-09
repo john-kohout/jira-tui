@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	agile "github.com/ctreminiom/go-atlassian/v2/jira/agile"
@@ -37,6 +38,10 @@ type Client struct {
 	board          agileBoardService
 	requestTimeout time.Duration
 	teamFieldID    string
+
+	fieldMu           sync.Mutex
+	flaggedField      string
+	flaggedFieldKnown bool
 }
 
 type issueSearchService interface {

@@ -1019,7 +1019,18 @@ type fakeIssueSearcher struct {
 	updateEditFieldValue      jira.EditFieldValue
 	updateAssigneeKey         string
 	updateAssigneeValue       jira.User
+	standupIssues             []jira.StandupIssue
+	standupJQLs               []string
+	standupErr                error
 	err                       error
+}
+
+func (f *fakeIssueSearcher) SearchStandupIssues(_ context.Context, jql string, _ time.Time, _ int) ([]jira.StandupIssue, error) {
+	f.standupJQLs = append(f.standupJQLs, jql)
+	if f.standupErr != nil {
+		return nil, f.standupErr
+	}
+	return append([]jira.StandupIssue(nil), f.standupIssues...), nil
 }
 
 type fakeGitWorkflowClient struct {

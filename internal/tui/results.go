@@ -117,6 +117,8 @@ func (m Model) handleWorkerResult(result worker.Result) (Model, tea.Cmd) {
 		return m.handleCreateIssueLinkResult(result)
 	case worker.KindDeleteIssueLink:
 		return m.handleDeleteIssueLinkResult(result)
+	case worker.KindGetStandup:
+		return m.handleStandupResult(result)
 	case worker.KindCreateIssue:
 		if result.ID == m.activeToilCreateReqID {
 			return m.handleToilCreateIssueResultWithCmd(result)

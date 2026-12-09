@@ -2100,6 +2100,9 @@ func searchRequest(id int) Request {
 }
 
 type fakeIssueSearcher struct {
+	standupIssues             []jira.StandupIssue
+	standupJQL                string
+	standupSince              time.Time
 	issues                    []jira.Issue
 	searchResults             map[string][]jira.Issue
 	searches                  []string
@@ -3043,6 +3046,16 @@ func (b *blockingIssueSearcher) UpdateTimeTracking(ctx context.Context, _ string
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func (f *fakeIssueSearcher) SearchStandupIssues(_ context.Context, jql string, since time.Time, _ int) ([]jira.StandupIssue, error) {
+	f.standupJQL = jql
+	f.standupSince = since
+	return append([]jira.StandupIssue(nil), f.standupIssues...), nil
+}
+
+func (b *blockingIssueSearcher) SearchStandupIssues(_ context.Context, _ string, _ time.Time, _ int) ([]jira.StandupIssue, error) {
+	return nil, nil
 }
 
 func (b *blockingIssueSearcher) UpdateAssignee(ctx context.Context, _ string, _ jira.User) error {

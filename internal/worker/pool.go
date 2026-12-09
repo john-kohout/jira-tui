@@ -10,6 +10,7 @@ import (
 
 	"github.com/jcharette/jira-tui/internal/jira"
 	"github.com/jcharette/jira-tui/internal/sprinttrack"
+	"github.com/jcharette/jira-tui/internal/standup"
 	"github.com/jcharette/jira-tui/internal/startworkflow"
 	"github.com/panjf2000/ants/v2"
 )
@@ -64,6 +65,7 @@ const (
 	KindUpdateTimeTracking  Kind = "update_time_tracking"
 	KindUpdateAssignee      Kind = "update_assignee"
 	KindCreateIssue         Kind = "create_issue"
+	KindGetStandup          Kind = "get_standup"
 )
 
 type Priority int
@@ -113,6 +115,7 @@ type JiraClient interface {
 	UpdateParent(ctx context.Context, key string, request jira.UpdateParentRequest) error
 	UpdateTimeTracking(ctx context.Context, key string, request jira.UpdateTimeTrackingRequest) error
 	UpdateAssignee(ctx context.Context, key string, assignee jira.User) error
+	SearchStandupIssues(ctx context.Context, jql string, since time.Time, maxResults int) ([]jira.StandupIssue, error)
 }
 
 type Request struct {
@@ -157,6 +160,7 @@ type Request struct {
 	UpdateTimeTracking  *UpdateTimeTrackingRequest
 	UpdateAssignee      *UpdateAssigneeRequest
 	CreateIssue         *CreateIssueRequest
+	GetStandup          *GetStandupRequest
 }
 
 type SearchIssuesRequest struct {
@@ -255,6 +259,12 @@ type GetBoardSprintsRequest struct {
 	States     []string
 	StartAt    int
 	MaxResults int
+}
+
+// GetStandupRequest loads the active sprint's tickets, with changelog, for
+// the standup screen.
+type GetStandupRequest struct {
+	Load standup.LoadRequest
 }
 
 type MoveIssuesToSprintRequest struct {
@@ -391,6 +401,7 @@ type Result struct {
 	UpdateTimeTracking  *UpdateTimeTrackingResult
 	UpdateAssignee      *UpdateAssigneeResult
 	CreateIssue         *CreateIssueResult
+	GetStandup          *GetStandupResult
 }
 
 type SearchIssuesResult struct {
@@ -494,6 +505,11 @@ type GetBoardsResult struct {
 type GetBoardSprintsResult struct {
 	BoardID  int
 	Page     jira.SprintPage
+	SyncedAt time.Time
+}
+
+type GetStandupResult struct {
+	Snapshot standup.Snapshot
 	SyncedAt time.Time
 }
 
@@ -1012,6 +1028,8 @@ func (p *Pool) handle(request Request) Result {
 		return p.handleUpdateAssignee(request)
 	case KindCreateIssue:
 		return p.handleCreateIssue(request)
+	case KindGetStandup:
+		return p.handleGetStandup(request)
 	default:
 		return Result{ID: request.ID, Kind: request.Kind, Err: ErrInvalidRequest}
 	}
@@ -1315,6 +1333,32 @@ func (p *Pool) handleGetBoardSprints(request Request) Result {
 		GetBoardSprints: &GetBoardSprintsResult{
 			BoardID:  request.GetBoardSprints.BoardID,
 			Page:     page,
+			SyncedAt: time.Now(),
+		},
+	}
+}
+
+func (p *Pool) handleGetStandup(request Request) Result {
+	if request.GetStandup == nil {
+		return Result{ID: request.ID, Kind: request.Kind, Err: ErrInvalidRequest}
+	}
+
+	ctx := context.Background()
+	if request.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, request.Timeout)
+		defer cancel()
+	}
+
+	snapshot, err := standup.Load(ctx, p.client, request.GetStandup.Load)
+	if err != nil {
+		return Result{ID: request.ID, Kind: request.Kind, Err: err}
+	}
+	return Result{
+		ID:   request.ID,
+		Kind: request.Kind,
+		GetStandup: &GetStandupResult{
+			Snapshot: snapshot,
 			SyncedAt: time.Now(),
 		},
 	}

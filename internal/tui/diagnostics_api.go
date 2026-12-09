@@ -54,7 +54,7 @@ func apiEndpointFamily(kind worker.Kind) string {
 		return "edit_meta"
 	case worker.KindGetCreateIssueTypes, worker.KindGetCreateFields, worker.KindCreateIssue:
 		return "create"
-	case worker.KindGetBoards, worker.KindGetBoardSprints, worker.KindMoveIssuesToSprint:
+	case worker.KindGetBoards, worker.KindGetBoardSprints, worker.KindMoveIssuesToSprint, worker.KindGetStandup:
 		return "agile"
 	case worker.KindGetIssueLinkTypes, worker.KindCreateIssueLink, worker.KindDeleteIssueLink:
 		return "issue_link"
