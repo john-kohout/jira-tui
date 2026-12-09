@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jcharette/jira-tui/internal/config"
 	"github.com/jcharette/jira-tui/internal/jira"
 	"github.com/jcharette/jira-tui/internal/worker"
 )
@@ -52,10 +53,18 @@ func standupFixtureClient() *fakeIssueSearcher {
 	}
 }
 
+// pressStandupText presses each key; "tab" and "shift+tab" walk people.
 func pressStandupText(t *testing.T, model Model, keys ...string) Model {
 	t.Helper()
 	for _, key := range keys {
-		model, _ = pressStandupKey(t, model, tea.Key{Text: key, Code: []rune(key)[0]})
+		switch key {
+		case "tab":
+			model, _ = pressStandupKey(t, model, tea.Key{Code: tea.KeyTab})
+		case "shift+tab":
+			model, _ = pressStandupKey(t, model, tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
+		default:
+			model, _ = pressStandupKey(t, model, tea.Key{Text: key, Code: []rune(key)[0]})
+		}
 	}
 	return model
 }
@@ -136,7 +145,7 @@ func TestStandupKeyShowsOnePersonLaneByColumn(t *testing.T) {
 		"To Do (0)", "In Progress (2)", "Done (0)",
 		"> PROJ-2", "BLOCKED", "STALE 4d", "PROJ-1", "MOVED",
 		"Blocked: flagged",
-		"n/p person", "s shuffle", "enter open", "esc back",
+		"tab person", "s shuffle", "enter open", "esc back",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("standup view missing %q:\n%s", want, view)
@@ -158,10 +167,10 @@ func TestStandupKeyShowsOnePersonLaneByColumn(t *testing.T) {
 func TestStandupWalksPeopleAndColumns(t *testing.T) {
 	next := openLoadedStandup(t, newStandupTestModel(t, standupFixtureClient()))
 
-	next = pressStandupText(t, next, "n")
+	next = pressStandupText(t, next, "tab")
 	view := next.render()
 	if next.standupFocusedName() != "Bob Example" || !strings.Contains(view, "2/3") || !strings.Contains(view, "> PROJ-4") {
-		t.Fatalf("n should focus Bob on his first card:\n%s", view)
+		t.Fatalf("tab should focus Bob on his first card:\n%s", view)
 	}
 	next = pressStandupText(t, next, "l")
 	if view := next.render(); !strings.Contains(view, "> PROJ-5") || !strings.Contains(view, "Done (1)") {
@@ -172,13 +181,13 @@ func TestStandupWalksPeopleAndColumns(t *testing.T) {
 		t.Fatalf("h should return to To Do, selected %s", item.Issue.Key)
 	}
 
-	next = pressStandupText(t, next, "n", "n")
+	next = pressStandupText(t, next, "tab", "tab")
 	if next.standupFocusedName() != "Unassigned" || !strings.Contains(next.render(), "> PROJ-3") {
-		t.Fatalf("n past the last person should stay on Unassigned, focused %q", next.standupFocusedName())
+		t.Fatalf("tab past the last person should stay on Unassigned, focused %q", next.standupFocusedName())
 	}
-	next = pressStandupText(t, next, "p", "p", "p")
+	next = pressStandupText(t, next, "shift+tab", "shift+tab", "shift+tab")
 	if next.standupFocusedName() != "Ann Example" {
-		t.Fatalf("p should walk back to the first person, focused %q", next.standupFocusedName())
+		t.Fatalf("shift+tab should walk back to the first person, focused %q", next.standupFocusedName())
 	}
 	next = pressStandupText(t, next, "j")
 	if item, _ := next.standupSelectedItem(); item.Issue.Key != "PROJ-1" {
@@ -190,7 +199,7 @@ func TestStandupShuffleKeepsOrderForTheSession(t *testing.T) {
 	next := openLoadedStandup(t, newStandupTestModel(t, standupFixtureClient()))
 	next.standupPerm = reverseOrder
 
-	next = pressStandupText(t, next, "n", "s")
+	next = pressStandupText(t, next, "tab", "s")
 	if got := strings.Join(next.standupOrder, ","); got != "Bob Example,Ann Example,Unassigned" {
 		t.Fatalf("shuffled order = %s, want people reordered with Unassigned last", got)
 	}
@@ -203,7 +212,7 @@ func TestStandupShuffleKeepsOrderForTheSession(t *testing.T) {
 	cmd()
 	updated, _ := next.Update(next.waitForWorkerResult()())
 	next = updated.(Model)
-	next = pressStandupText(t, next, "n")
+	next = pressStandupText(t, next, "tab")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "esc", Code: tea.KeyEsc})
 	next = openLoadedStandup(t, next)
 	if got := strings.Join(next.standupOrder, ","); got != "Bob Example,Ann Example,Unassigned" {
@@ -276,7 +285,7 @@ func TestStandupEnterOpensDetailAndEscReturnsToStandup(t *testing.T) {
 	next := openLoadedStandup(t, model)
 
 	// Lanes run Ann, Bob, Unassigned; PROJ-3 is the only unassigned ticket.
-	next = pressStandupText(t, next, "n", "n")
+	next = pressStandupText(t, next, "tab", "tab")
 	if !strings.Contains(next.render(), "> PROJ-3") {
 		t.Fatal("selected card should show the cursor")
 	}
@@ -304,13 +313,13 @@ func TestStandupEnterOpensDetailAndEscReturnsToStandup(t *testing.T) {
 	if next.standupOpen {
 		t.Fatal("esc on standup should return to the issue list")
 	}
-	if view := next.render(); strings.Contains(view, "n/p person") {
+	if view := next.render(); strings.Contains(view, "tab person") {
 		t.Fatalf("issue list should render after leaving standup:\n%s", view)
 	}
 
 	// Opening a ticket already in the issue list does not duplicate it.
 	next = openLoadedStandup(t, next)
-	next = pressStandupText(t, next, "p", "p", "j")
+	next = pressStandupText(t, next, "shift+tab", "shift+tab", "j")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
 	if next.detailRequestKey != "PROJ-1" || len(next.issues) != 1 {
 		t.Fatalf("detail key = %q issues = %#v", next.detailRequestKey, next.issues)
@@ -342,7 +351,7 @@ func TestIssueListHelpAdvertisesStandupKey(t *testing.T) {
 func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 	model := newStandupTestModel(t, standupFixtureClient())
 	next := openLoadedStandup(t, model)
-	next = pressStandupText(t, next, "n", "n")
+	next = pressStandupText(t, next, "tab", "tab")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
 	if next.detailRequestKey != "PROJ-3" {
 		t.Fatalf("detail key = %q", next.detailRequestKey)
@@ -381,7 +390,7 @@ func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 func TestStandupVisitEndsWhenTicketIsCreatedFromDetail(t *testing.T) {
 	model := newStandupTestModel(t, standupFixtureClient())
 	next := openLoadedStandup(t, model)
-	next = pressStandupText(t, next, "n", "n")
+	next = pressStandupText(t, next, "tab", "tab")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
 	if next.detailRequestKey != "PROJ-3" {
 		t.Fatalf("detail key = %q", next.detailRequestKey)
@@ -433,5 +442,27 @@ func TestStandupVisitEndsWhenTicketIsCreatedFromDetail(t *testing.T) {
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "esc", Code: tea.KeyEsc})
 	if next.standupOpen || next.mode != modeTable {
 		t.Fatalf("esc from an unrelated detail should return to the issue list: standupOpen=%v mode=%v", next.standupOpen, next.mode)
+	}
+}
+
+func TestStandupTabWalksPeopleWithoutSwitchingSavedViews(t *testing.T) {
+	model := newStandupTestModel(t, standupFixtureClient(), WithViews([]config.IssueView{
+		{Name: "Mine", JQL: "project = PROJ"},
+		{Name: "Team", JQL: "project = TEAM"},
+	}, "Mine"))
+	next := openLoadedStandup(t, model)
+	view, jql := next.view, next.jql
+
+	next = pressStandupText(t, next, "tab")
+	if next.standupFocusedName() != "Bob Example" || next.view != view || next.jql != jql || !next.standupOpen {
+		t.Fatalf("tab on standup: focused=%q view=%d jql=%q open=%v", next.standupFocusedName(), next.view, next.jql, next.standupOpen)
+	}
+	next, _ = pressStandupKey(t, next, tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
+	if next.standupFocusedName() != "Ann Example" || next.view != view {
+		t.Fatalf("shift+tab on standup: focused=%q view=%d", next.standupFocusedName(), next.view)
+	}
+	next = pressStandupText(t, next, "n")
+	if next.standupFocusedName() != "Ann Example" {
+		t.Fatalf("n no longer changes person, focused=%q", next.standupFocusedName())
 	}
 }

@@ -86,7 +86,7 @@ uses `j`/`k` to select a recommendation, `enter` to apply it, `s` to skip it, an
 
 | Key | Action |
 | --- | --- |
-| `n/p` | Next or previous person |
+| `tab/shift+tab` | Next or previous person |
 | `h/l` | Move between columns |
 | `j/k` | Move selected ticket |
 | `s` | Shuffle people |

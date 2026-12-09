@@ -224,9 +224,9 @@ func (m Model) updateStandup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.standupOpen = false
 		return m, nil
-	case "n":
+	case "tab":
 		m.focusStandupLane(m.standupLane + 1)
-	case "p":
+	case "shift+tab", "backtab":
 		m.focusStandupLane(m.standupLane - 1)
 	case "s":
 		return m.shuffleStandup(), nil

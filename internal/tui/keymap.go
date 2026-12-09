@@ -291,7 +291,7 @@ func tableBindings() []keyBinding {
 
 func standupBindings() []keyBinding {
 	return []keyBinding{
-		{Keys: []string{"n", "p"}, FooterKey: "n/p", Label: "person", Description: "Show the next or previous person.", Group: "Standup", Footer: true},
+		{Keys: []string{"tab", "shift+tab"}, FooterKey: "tab", Label: "person", Description: "Show the next or previous person.", Group: "Standup", Footer: true},
 		{Keys: []string{"h", "l", "left", "right"}, FooterKey: "h/l", Label: "column", Description: "Move between columns.", Group: "Standup"},
 		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Select a ticket in the column.", Group: "Standup", Footer: true},
 		{Keys: []string{"s"}, Label: "shuffle", Description: "Shuffle the order of people.", Group: "Standup", Footer: true},

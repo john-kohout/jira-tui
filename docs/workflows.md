@@ -119,7 +119,7 @@ work appears on sprint boards.
 ## Run Standup
 
 - Press `S` on the issue list, or run `jira standup`.
-- Each person gets a swimlane of their sprint tickets by board column; `n`/`p` walks through people.
+- Each person gets a swimlane of their sprint tickets by board column; `tab`/`shift+tab` walks through people.
 - Press `s` to shuffle the order of people for the session.
 - Press `enter` to open the selected ticket and `esc` to return.
 - Set `standup.stale_days` (default 2) to change when in-progress tickets are flagged stale.
