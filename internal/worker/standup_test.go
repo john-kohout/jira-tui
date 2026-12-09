@@ -63,3 +63,38 @@ func TestPoolGetStandupRejectsMissingRequest(t *testing.T) {
 		t.Fatalf("Err = %v, want ErrInvalidRequest", result.Err)
 	}
 }
+
+func TestPoolGetStandupBacklogSearchesOutsideTheSprint(t *testing.T) {
+	client := &fakeIssueSearcher{
+		standupIssues: []jira.StandupIssue{{Issue: jira.Issue{Key: "ABC-9", Assignee: "Ann Example"}}},
+	}
+	pool := NewPool(client, WithWorkerCount(1), WithQueueSize(1))
+	defer pool.Stop()
+	now := time.Date(2026, time.December, 8, 9, 0, 0, 0, time.UTC)
+	since := now.Add(-24 * time.Hour)
+
+	err := pool.Submit(Request{
+		ID:   33,
+		Kind: KindGetStandup,
+		GetStandup: &GetStandupRequest{
+			Load:     standup.LoadRequest{TeamFieldID: "customfield_10001", TeamID: "10010", Since: since, Now: now},
+			Backlog:  true,
+			SprintID: 300,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Submit() error = %v", err)
+	}
+
+	result := readResult(t, pool)
+	if result.Err != nil || result.GetStandup == nil || len(result.GetStandup.Backlog) != 1 {
+		t.Fatalf("result = %#v", result)
+	}
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND updated >= "-1440m" ORDER BY assignee ASC, updated DESC`
+	if client.standupJQL != want || result.GetStandup.BacklogJQL != want {
+		t.Fatalf("backlog jql = %q, result jql = %q", client.standupJQL, result.GetStandup.BacklogJQL)
+	}
+	if client.sprintBoardID != 0 {
+		t.Fatalf("backlog load should not look up sprints, board = %d", client.sprintBoardID)
+	}
+}

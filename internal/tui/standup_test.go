@@ -466,3 +466,119 @@ func TestStandupTabWalksPeopleWithoutSwitchingSavedViews(t *testing.T) {
 		t.Fatalf("n no longer changes person, focused=%q", next.standupFocusedName())
 	}
 }
+
+// pressStandupBacklog presses b and, when it starts a backlog load, feeds the
+// worker result back through Update.
+func pressStandupBacklog(t *testing.T, model Model) Model {
+	t.Helper()
+	next, cmd := pressStandupKey(t, model, tea.Key{Text: "b", Code: 'b'})
+	if cmd == nil {
+		return next
+	}
+	if !next.standupBacklogLoading || !strings.Contains(next.render(), "Backlog: loading") {
+		t.Fatalf("first b should show a backlog loading state:\n%s", next.render())
+	}
+	if msg, ok := cmd().(workSubmittedMsg); !ok || msg.kind != worker.KindGetStandup {
+		t.Fatalf("submit message = %#v", msg)
+	}
+	updated, _ := next.Update(next.waitForWorkerResult()())
+	return updated.(Model)
+}
+
+func backlogFixture() []jira.StandupIssue {
+	return []jira.StandupIssue{{
+		Issue:          jira.Issue{Key: "PROJ-90", Summary: "Hotfix from backlog", Status: "In Progress", Assignee: "Bob Example"},
+		StatusCategory: "indeterminate",
+		Updated:        standupNow.Add(-time.Hour),
+		History: []jira.ChangeHistory{{
+			Author:  "Bob Example",
+			Created: standupNow.Add(-time.Hour),
+			Items:   []jira.ChangeItem{{Field: "status", From: "To Do", To: "In Progress"}},
+		}},
+	}}
+}
+
+func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
+	client := standupFixtureClient()
+	client.standupBacklogIssues = backlogFixture()
+	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
+	next := openLoadedStandup(t, model)
+	if strings.Contains(next.render(), "PROJ-90") || strings.Contains(next.render(), "Backlog:") {
+		t.Fatal("backlog should be hidden by default")
+	}
+
+	next = pressStandupBacklog(t, next)
+
+	if len(client.standupJQLs) != 2 {
+		t.Fatalf("standup JQLs = %v", client.standupJQLs)
+	}
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND updated >= "-1440m" ORDER BY assignee ASC, updated DESC`
+	if client.standupJQLs[1] != want {
+		t.Fatalf("backlog JQL = %q, want %q", client.standupJQLs[1], want)
+	}
+	if !next.standupBacklogShown || !next.standupBacklogLoaded || next.standupBacklogErr != nil {
+		t.Fatalf("backlog shown=%v loaded=%v err=%v", next.standupBacklogShown, next.standupBacklogLoaded, next.standupBacklogErr)
+	}
+	next = pressStandupText(t, next, "tab", "l")
+	view := next.render()
+	for _, want := range []string{"Backlog: shown (1)", "PROJ-90", "BACKLOG", "1 backlog", "Backlog: not in the sprint", "b backlog"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view missing %q:\n%s", want, view)
+		}
+	}
+
+	next = pressStandupBacklog(t, next)
+	if next.standupBacklogShown || strings.Contains(next.render(), "PROJ-90") || strings.Contains(next.render(), "Backlog:") {
+		t.Fatalf("second b should hide the backlog:\n%s", next.render())
+	}
+	next = pressStandupBacklog(t, next)
+	if len(client.standupJQLs) != 2 || !strings.Contains(next.render(), "PROJ-90") {
+		t.Fatalf("showing again should reuse the fetched backlog: JQLs=%v", client.standupJQLs)
+	}
+}
+
+func TestStandupBacklogRefreshesWithSprintWhileShown(t *testing.T) {
+	client := standupFixtureClient()
+	client.standupBacklogIssues = backlogFixture()
+	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
+	next := pressStandupBacklog(t, openLoadedStandup(t, model))
+
+	next = openLoadedStandup(t, next.closeStandupForTest())
+	if !next.standupBacklogLoading || len(client.standupJQLs) != 3 {
+		t.Fatalf("sprint reload while shown should refetch the backlog: loading=%v JQLs=%v", next.standupBacklogLoading, client.standupJQLs)
+	}
+	if !strings.Contains(next.render(), "refreshing") || next.standupReport.Backlog != 1 {
+		t.Fatalf("previous backlog should stay visible while refreshing:\n%s", next.render())
+	}
+}
+
+func TestStandupBacklogShowsErrorWithoutScope(t *testing.T) {
+	client := standupFixtureClient()
+	model := newStandupTestModel(t, client)
+	next := pressStandupBacklog(t, openLoadedStandup(t, model))
+
+	view := next.render()
+	if !strings.Contains(view, "Backlog failed") || !strings.Contains(view, "team or project") {
+		t.Fatalf("missing backlog error:\n%s", view)
+	}
+	if len(client.standupJQLs) != 1 {
+		t.Fatalf("no backlog search should run without a scope: %v", client.standupJQLs)
+	}
+}
+
+func TestStandupBacklogPressedBeforeLoadWaitsForSprint(t *testing.T) {
+	client := standupFixtureClient()
+	client.standupBacklogIssues = backlogFixture()
+	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"), WithStandupOnStart())
+
+	next, cmd := pressStandupKey(t, model, tea.Key{Text: "b", Code: 'b'})
+	if cmd != nil || !next.standupBacklogShown || next.standupBacklogLoading {
+		t.Fatalf("b before the sprint loads should only record the choice: cmd=%v loading=%v", cmd != nil, next.standupBacklogLoading)
+	}
+}
+
+// closeStandupForTest returns to the issue list so S can reopen standup.
+func (m Model) closeStandupForTest() Model {
+	m.standupOpen = false
+	return m
+}

@@ -568,3 +568,86 @@ func TestShuffleReordersPeopleAndKeepsUnassignedLast(t *testing.T) {
 		t.Fatalf("single person = %v", got)
 	}
 }
+
+func TestBacklogJQLWithTeamExcludesTheShownSprint(t *testing.T) {
+	now := at(8, 10, 0)
+	request := LoadRequest{ProjectKey: "PROJ", TeamFieldID: "customfield_10001", TeamID: "10010", Since: now.Add(-24 * time.Hour), Now: now}
+
+	got, err := BacklogJQL(request, 42)
+	if err != nil {
+		t.Fatalf("BacklogJQL() error = %v", err)
+	}
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (42)) AND updated >= "-1440m" ORDER BY assignee ASC, updated DESC`
+	if got != want {
+		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
+	}
+}
+
+func TestBacklogJQLWithoutTeamUsesProjectAndKeepsFutureSprints(t *testing.T) {
+	now := at(7, 9, 30)
+	request := LoadRequest{ProjectKey: "PROJ", Since: WindowStart(now, DefaultWindow), Now: now}
+
+	got, err := BacklogJQL(request, 0)
+	if err != nil {
+		t.Fatalf("BacklogJQL() error = %v", err)
+	}
+	// Monday 09:30 reaches back to Friday 09:30: 72 hours of wall time.
+	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND updated >= "-4320m" ORDER BY assignee ASC, updated DESC`
+	if got != want {
+		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
+	}
+}
+
+func TestBacklogJQLWithoutScopeRefusesToSearchEverything(t *testing.T) {
+	if _, err := BacklogJQL(LoadRequest{Since: at(8, 9, 0), Now: at(8, 10, 0)}, 42); !errors.Is(err, ErrNoBacklogScope) {
+		t.Fatalf("BacklogJQL() error = %v, want ErrNoBacklogScope", err)
+	}
+}
+
+func TestLoadBacklogSearchesWithWindowStart(t *testing.T) {
+	now := at(8, 10, 0)
+	since := now.Add(-24 * time.Hour)
+	client := &fakeClient{issues: []jira.StandupIssue{inProgress("PROJ-9", "Ann Example", now)}}
+
+	issues, jql, err := LoadBacklog(context.Background(), client, LoadRequest{ProjectKey: "PROJ", Since: since, Now: now}, 42)
+	if err != nil || len(issues) != 1 {
+		t.Fatalf("LoadBacklog() = %v, %v", issues, err)
+	}
+	if client.jql != jql || !client.since.Equal(since) || client.boardID != 0 {
+		t.Fatalf("search jql=%q since=%s board=%d, returned jql=%q", client.jql, client.since, client.boardID, jql)
+	}
+}
+
+func TestBuildAddsMovedBacklogTicketsMarked(t *testing.T) {
+	now := at(8, 10, 0)
+	sprint := []jira.StandupIssue{inProgress("PROJ-1", "Ann Example", at(8, 8, 0))}
+	moved := withStatusChange(inProgress("PROJ-7", "Ann Example", at(7, 9, 0)), at(8, 9, 0), "To Do", "In Progress")
+	rankOnly := withRankChange(inProgress("PROJ-8", "Bob Example", at(1, 9, 0)), at(8, 9, 0))
+	duplicate := withStatusChange(inProgress("PROJ-1", "Ann Example", at(8, 8, 0)), at(8, 9, 0), "To Do", "In Progress")
+	epic := withStatusChange(inProgress("PROJ-20", "Ann Example", at(7, 9, 0)), at(8, 9, 0), "To Do", "In Progress")
+	epic.IssueType = "Epic"
+
+	report := Build(sprint, Options{Now: now, Backlog: []jira.StandupIssue{moved, rankOnly, duplicate, epic}})
+
+	if report.Backlog != 1 {
+		t.Fatalf("report.Backlog = %d, want 1", report.Backlog)
+	}
+	if !reflect.DeepEqual(laneNames(report), []string{"Ann Example"}) {
+		t.Fatalf("lanes = %v (rank-only backlog ticket must not add a lane)", laneNames(report))
+	}
+	lane := findLane(t, report, "Ann Example")
+	if lane.Total != 2 || lane.Backlog != 1 {
+		t.Fatalf("lane total=%d backlog=%d", lane.Total, lane.Backlog)
+	}
+	if !findItem(t, report, "PROJ-7").Backlog || findItem(t, report, "PROJ-1").Backlog {
+		t.Fatal("only the backlog ticket should be marked backlog")
+	}
+}
+
+func TestBuildWithoutBacklogIsUnchanged(t *testing.T) {
+	now := at(8, 10, 0)
+	report := Build([]jira.StandupIssue{inProgress("PROJ-1", "Ann Example", at(8, 8, 0))}, Options{Now: now})
+	if report.Backlog != 0 || findItem(t, report, "PROJ-1").Backlog {
+		t.Fatalf("report without backlog = %#v", report)
+	}
+}

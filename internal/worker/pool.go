@@ -263,9 +263,12 @@ type GetBoardSprintsRequest struct {
 }
 
 // GetStandupRequest loads the active sprint's tickets, with changelog, for
-// the standup screen.
+// the standup screen. With Backlog it instead loads backlog tickets updated
+// inside the window that are not in the sprint with SprintID.
 type GetStandupRequest struct {
-	Load standup.LoadRequest
+	Load     standup.LoadRequest
+	Backlog  bool
+	SprintID int
 }
 
 type MoveIssuesToSprintRequest struct {
@@ -510,8 +513,10 @@ type GetBoardSprintsResult struct {
 }
 
 type GetStandupResult struct {
-	Snapshot standup.Snapshot
-	SyncedAt time.Time
+	Snapshot   standup.Snapshot
+	Backlog    []jira.StandupIssue
+	BacklogJQL string
+	SyncedAt   time.Time
 }
 
 type MoveIssuesToSprintResult struct {
@@ -1351,6 +1356,21 @@ func (p *Pool) handleGetStandup(request Request) Result {
 		defer cancel()
 	}
 
+	if request.GetStandup.Backlog {
+		issues, jql, err := standup.LoadBacklog(ctx, p.client, request.GetStandup.Load, request.GetStandup.SprintID)
+		if err != nil {
+			return Result{ID: request.ID, Kind: request.Kind, Err: err}
+		}
+		return Result{
+			ID:   request.ID,
+			Kind: request.Kind,
+			GetStandup: &GetStandupResult{
+				Backlog:    issues,
+				BacklogJQL: jql,
+				SyncedAt:   time.Now(),
+			},
+		}
+	}
 	snapshot, err := standup.Load(ctx, p.client, request.GetStandup.Load)
 	if err != nil {
 		return Result{ID: request.ID, Kind: request.Kind, Err: err}

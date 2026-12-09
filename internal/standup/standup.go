@@ -6,7 +6,9 @@ package standup
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -23,6 +25,9 @@ const (
 	DefaultStaleDays = 2
 	// DefaultMaxResults bounds one standup load.
 	DefaultMaxResults = 200
+	// DefaultBacklogMaxResults bounds one backlog load. Only tickets touched
+	// inside the window are fetched, so this is a safety cap, not a page size.
+	DefaultBacklogMaxResults = 100
 	// UnassignedName is the lane label for tickets without an assignee.
 	UnassignedName = "Unassigned"
 )
@@ -49,7 +54,10 @@ type LoadRequest struct {
 	TeamID      string
 	TeamName    string
 	Since       time.Time
-	MaxResults  int
+	// Now anchors the backlog query's relative "updated" bound; zero means
+	// time.Now().
+	Now        time.Time
+	MaxResults int
 }
 
 // Snapshot is the Jira data behind one standup report plus the scope that
@@ -114,6 +122,57 @@ func Load(ctx context.Context, client Client, request LoadRequest) (Snapshot, er
 	return snapshot, nil
 }
 
+// ErrNoBacklogScope means neither a team nor a project is configured, so a
+// backlog query would search every project in Jira.
+var ErrNoBacklogScope = errors.New("backlog needs a configured team or project to search")
+
+// BacklogJQL builds the query for backlog tickets someone worked on: tickets
+// in the team scope (or, without a team, the project) that are not in the
+// sprint the standup shows and were updated since request.Since. With a
+// sprint ID it excludes that sprint; without one it excludes active sprints
+// while keeping future ones. The updated bound is relative ("-90m") so it
+// does not depend on the Jira user's time zone. Build applies the exact
+// movement rules afterwards, dropping Rank-only reorders.
+func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
+	var clauses []string
+	if team := jira.TeamClauseJQL(request.TeamFieldID, request.TeamID); team != "" {
+		clauses = append(clauses, team)
+	} else if project := strings.TrimSpace(request.ProjectKey); project != "" {
+		clauses = append(clauses, "project = "+quoteJQLValue(project))
+	} else {
+		return "", ErrNoBacklogScope
+	}
+	if sprintID > 0 {
+		clauses = append(clauses, fmt.Sprintf("(sprint is EMPTY OR sprint not in (%d))", sprintID))
+	} else {
+		clauses = append(clauses, "(sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints())")
+	}
+	now := request.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	minutes := 1
+	if !request.Since.IsZero() && now.After(request.Since) {
+		minutes = max(1, int(math.Ceil(now.Sub(request.Since).Minutes())))
+	}
+	clauses = append(clauses, fmt.Sprintf(`updated >= "-%dm"`, minutes))
+	return strings.Join(clauses, " AND ") + " ORDER BY assignee ASC, updated DESC", nil
+}
+
+// LoadBacklog fetches backlog tickets updated inside the window, with
+// changelog, for the sprint with sprintID (0 when the standup has no board).
+func LoadBacklog(ctx context.Context, client Client, request LoadRequest, sprintID int) ([]jira.StandupIssue, string, error) {
+	jql, err := BacklogJQL(request, sprintID)
+	if err != nil {
+		return nil, "", err
+	}
+	issues, err := client.SearchStandupIssues(ctx, jql, request.Since, DefaultBacklogMaxResults)
+	if err != nil {
+		return nil, jql, err
+	}
+	return issues, jql, nil
+}
+
 func activeSprint(ctx context.Context, client Client, boardID int) (jira.Sprint, bool, error) {
 	page, err := client.GetBoardSprints(ctx, boardID, []string{"active"}, 0, 10)
 	if err != nil {
@@ -141,6 +200,10 @@ type Options struct {
 	Window    time.Duration
 	StaleDays int
 	Columns   []jira.BoardColumn
+	// Backlog holds tickets outside the sprint. Build adds the ones that
+	// moved inside the window, marked as backlog; tickets already in the
+	// sprint and epics are skipped.
+	Backlog []jira.StandupIssue
 }
 
 // Change is one changelog entry inside the report window, rendered as text.
@@ -160,6 +223,8 @@ type Item struct {
 	BlockedReason string
 	Stale         bool
 	IdleDays      int
+	// Backlog marks a ticket that is not in the sprint.
+	Backlog bool
 }
 
 // Lane is one assignee's sprint: their tickets per report column, in the same
@@ -171,6 +236,7 @@ type Lane struct {
 	Moved    int
 	Blocked  int
 	Stale    int
+	Backlog  int
 }
 
 // Report is the whole standup screen's data.
@@ -182,6 +248,7 @@ type Report struct {
 	InProgress  int
 	Blocked     int
 	Stale       int
+	Backlog     int
 }
 
 // Lane returns the named assignee's lane.
@@ -195,7 +262,8 @@ func (r Report) Lane(assignee string) (Lane, bool) {
 }
 
 // Build puts every ticket in its assignee's lane under its board column and
-// flags movement, blockers, and stale work. A ticket "moved" when it has
+// flags movement, blockers, and stale work. Backlog tickets from opts are
+// added only when they moved inside the window. A ticket "moved" when it has
 // non-Rank changelog entries, or a Jira update not explained by a Rank
 // change, inside the window. Lanes are sorted by name with Unassigned last.
 func Build(issues []jira.StandupIssue, opts Options) Report {
@@ -204,15 +272,14 @@ func Build(issues []jira.StandupIssue, opts Options) Report {
 	report := Report{WindowStart: WindowStart(opts.Now, opts.Window), Columns: layout.names}
 	staleAfter := time.Duration(opts.StaleDays) * 24 * time.Hour
 	lanes := map[string]*Lane{}
-	for _, issue := range issues {
-		item := buildItem(issue, report.WindowStart, opts.Now, staleAfter)
-		name := assigneeName(issue.Assignee)
+	add := func(item Item) {
+		name := assigneeName(item.Issue.Assignee)
 		lane, ok := lanes[name]
 		if !ok {
 			lane = &Lane{Assignee: name, Columns: make([][]Item, len(layout.names))}
 			lanes[name] = lane
 		}
-		column := layout.column(issue)
+		column := layout.column(item.Issue)
 		lane.Columns[column] = append(lane.Columns[column], item)
 		lane.Total++
 		if item.Moved {
@@ -230,6 +297,27 @@ func Build(issues []jira.StandupIssue, opts Options) Report {
 			lane.Stale++
 			report.Stale++
 		}
+		if item.Backlog {
+			lane.Backlog++
+			report.Backlog++
+		}
+	}
+	inSprint := map[string]bool{}
+	for _, issue := range issues {
+		inSprint[issue.Key] = true
+		add(buildItem(issue, report.WindowStart, opts.Now, staleAfter))
+	}
+	for _, issue := range opts.Backlog {
+		if inSprint[issue.Key] || strings.EqualFold(strings.TrimSpace(issue.IssueType), "epic") {
+			continue
+		}
+		inSprint[issue.Key] = true
+		item := buildItem(issue, report.WindowStart, opts.Now, staleAfter)
+		if !item.Moved {
+			continue
+		}
+		item.Backlog = true
+		add(item)
 	}
 	for _, lane := range lanes {
 		for _, items := range lane.Columns {
