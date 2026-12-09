@@ -130,7 +130,7 @@ func newBacklogTestModel(t *testing.T) Model {
 		{Key: "SERV-18033", Summary: "cpx: integrations plan tab changed layout", Status: "Closed", StatusDone: true, Priority: "Medium", IssueType: "Story", Assignee: "Jon K.", ParentSummary: "CPX support", Labels: []string{"cpx", "support"}, StoryPoints: points(2), Sprints: []jira.Sprint{backlogClosedSprint, backlogActiveSprint}},
 		{Key: "SERV-18740", Summary: "Rates journey copy review", Status: "New", Priority: "Low", IssueType: "Story", Assignee: "Rae S.", Labels: []string{"copy"}, Sprints: []jira.Sprint{backlogActiveSprint}},
 		{Key: "SERV-18800", Summary: "Plan the return", Status: "New", Priority: "Medium", IssueType: "Task", Assignee: "Rae S.", Sprints: []jira.Sprint{backlogNextSprint}},
-		{Key: "SERV-18725", Summary: "Investigate Aggregate IDs with Mixed Event Types", Status: "In Progress", Priority: "Medium", IssueType: "Spike", Assignee: "Jon K."},
+		{Key: "SERV-18725", Summary: "Investigate Aggregate IDs with Mixed Event Types", Status: "In Progress", Priority: "Medium", IssueType: "Task", Assignee: "Jon K."},
 		{Key: "SERV-18733", Summary: "cpx: observed vs mapped routes per critical flow", Status: "New", Priority: "Medium", IssueType: "Story", Assignee: "", ParentSummary: "BB advisor critical path", Labels: []string{"cpx"}},
 	}
 	return model
