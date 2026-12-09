@@ -127,6 +127,33 @@ func openLoadedStandup(t *testing.T, model Model) Model {
 	return next
 }
 
+// openStandupWithBacklog opens standup and completes the default backlog load
+// the sprint result starts.
+func openStandupWithBacklog(t *testing.T, model Model) Model {
+	t.Helper()
+	next := openLoadedStandup(t, model)
+	if !next.standupBacklogLoading || next.activeStandupBacklogReqID == 0 {
+		t.Fatalf("the sprint result should start the default backlog load: loading=%v id=%d", next.standupBacklogLoading, next.activeStandupBacklogReqID)
+	}
+	// Update batches the load with the worker listener, so submit the active
+	// request directly, as the running program's command would.
+	return finishStandupBacklog(t, next, next.submitStandupBacklogLoad(next.activeStandupBacklogReqID))
+}
+
+// finishStandupBacklog runs a backlog load command and feeds the worker
+// result back through Update.
+func finishStandupBacklog(t *testing.T, model Model, cmd tea.Cmd) Model {
+	t.Helper()
+	if !model.standupBacklogLoaded && !strings.Contains(model.render(), "Backlog: loading") {
+		t.Fatalf("a first backlog load should show a loading state:\n%s", model.render())
+	}
+	if msg, ok := cmd().(workSubmittedMsg); !ok || msg.kind != worker.KindGetStandup {
+		t.Fatalf("submit message = %#v", msg)
+	}
+	updated, _ := model.Update(model.waitForWorkerResult()())
+	return updated.(Model)
+}
+
 func TestStandupKeyShowsOnePersonLaneByColumn(t *testing.T) {
 	client := standupFixtureClient()
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
@@ -477,14 +504,7 @@ func pressStandupBacklog(t *testing.T, model Model) Model {
 	if cmd == nil {
 		return next
 	}
-	if !next.standupBacklogLoading || !strings.Contains(next.render(), "Backlog: loading") {
-		t.Fatalf("first b should show a backlog loading state:\n%s", next.render())
-	}
-	if msg, ok := cmd().(workSubmittedMsg); !ok || msg.kind != worker.KindGetStandup {
-		t.Fatalf("submit message = %#v", msg)
-	}
-	updated, _ := next.Update(next.waitForWorkerResult()())
-	return updated.(Model)
+	return finishStandupBacklog(t, next, cmd)
 }
 
 func backlogFixture() []jira.StandupIssue {
@@ -500,16 +520,12 @@ func backlogFixture() []jira.StandupIssue {
 	}}
 }
 
-func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
+func TestStandupBacklogShownByDefaultAndBTogglesWithoutRefetching(t *testing.T) {
 	client := standupFixtureClient()
 	client.standupBacklogIssues = backlogFixture()
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
-	next := openLoadedStandup(t, model)
-	if view := next.render(); strings.Contains(view, "PROJ-90") || !strings.Contains(view, "Backlog: hidden") {
-		t.Fatalf("backlog should be hidden by default:\n%s", view)
-	}
 
-	next = pressStandupBacklog(t, next)
+	next := openStandupWithBacklog(t, model)
 
 	if len(client.standupJQLs) != 2 {
 		t.Fatalf("standup JQLs = %v", client.standupJQLs)
@@ -531,7 +547,7 @@ func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
 
 	next = pressStandupBacklog(t, next)
 	if view := next.render(); next.standupBacklogShown || strings.Contains(view, "PROJ-90") || strings.Contains(view, "+1") || !strings.Contains(view, "Backlog: hidden") {
-		t.Fatalf("second b should hide the backlog:\n%s", next.render())
+		t.Fatalf("b should hide the backlog:\n%s", next.render())
 	}
 	next = pressStandupBacklog(t, next)
 	if len(client.standupJQLs) != 2 || !strings.Contains(next.render(), "PROJ-90") {
@@ -543,7 +559,7 @@ func TestStandupBacklogRefreshesWithSprintWhileShown(t *testing.T) {
 	client := standupFixtureClient()
 	client.standupBacklogIssues = backlogFixture()
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
-	next := pressStandupBacklog(t, openLoadedStandup(t, model))
+	next := openStandupWithBacklog(t, model)
 
 	next = openLoadedStandup(t, next.closeStandupForTest())
 	if !next.standupBacklogLoading || len(client.standupJQLs) != 3 {
@@ -554,28 +570,34 @@ func TestStandupBacklogRefreshesWithSprintWhileShown(t *testing.T) {
 	}
 }
 
-func TestStandupBacklogShowsErrorWithoutScope(t *testing.T) {
+func TestStandupBacklogWithoutScopeIsANoteNotAFailure(t *testing.T) {
 	client := standupFixtureClient()
 	model := newStandupTestModel(t, client)
-	next := pressStandupBacklog(t, openLoadedStandup(t, model))
+	next := openStandupWithBacklog(t, model)
 
 	view := next.render()
-	if !strings.Contains(view, "Backlog failed") || !strings.Contains(view, "team or project") {
-		t.Fatalf("missing backlog error:\n%s", view)
+	if !strings.Contains(view, "Backlog: unavailable") || !strings.Contains(view, "team or project") || strings.Contains(view, "Backlog failed") {
+		t.Fatalf("missing backlog scope note:\n%s", view)
 	}
 	if len(client.standupJQLs) != 1 {
 		t.Fatalf("no backlog search should run without a scope: %v", client.standupJQLs)
 	}
 }
 
-func TestStandupBacklogPressedBeforeLoadWaitsForSprint(t *testing.T) {
+func TestStandupBacklogHiddenBeforeLoadSkipsTheFetch(t *testing.T) {
 	client := standupFixtureClient()
 	client.standupBacklogIssues = backlogFixture()
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"), WithStandupOnStart())
 
 	next, cmd := pressStandupKey(t, model, tea.Key{Text: "b", Code: 'b'})
-	if cmd != nil || !next.standupBacklogShown || next.standupBacklogLoading {
-		t.Fatalf("b before the sprint loads should only record the choice: cmd=%v loading=%v", cmd != nil, next.standupBacklogLoading)
+	if cmd != nil || next.standupBacklogShown || next.standupBacklogLoading {
+		t.Fatalf("b before the sprint loads should only record the choice: cmd=%v shown=%v loading=%v", cmd != nil, next.standupBacklogShown, next.standupBacklogLoading)
+	}
+	next.submitStandupLoad(next.activeStandupReqID)()
+	updated, _ := next.Update(next.waitForWorkerResult()())
+	next = updated.(Model)
+	if next.activeStandupBacklogReqID != 0 || next.standupBacklogLoading || !strings.Contains(next.render(), "Backlog: hidden") {
+		t.Fatalf("a backlog hidden before load should not be fetched: id=%d loading=%v\n%s", next.activeStandupBacklogReqID, next.standupBacklogLoading, next.render())
 	}
 }
 
@@ -595,13 +617,13 @@ func TestStandupBacklogSaysWhenTheCapWasHit(t *testing.T) {
 	}
 	client.standupBacklogIssues = issues
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
-	full := pressStandupBacklog(t, openLoadedStandup(t, model))
+	full := openStandupWithBacklog(t, model)
 	if view := full.render(); !strings.Contains(view, "truncated") {
 		t.Fatalf("a backlog at the cap should say it was truncated:\n%s", view)
 	}
 
 	client.standupBacklogIssues = backlogFixture()
-	partial := pressStandupBacklog(t, openLoadedStandup(t, newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))))
+	partial := openStandupWithBacklog(t, newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform")))
 	if view := partial.render(); strings.Contains(view, "truncated") {
 		t.Fatalf("a backlog under the cap should not say truncated:\n%s", view)
 	}
@@ -620,7 +642,7 @@ func TestStandupBacklogCountsReadAsTeamTotalAndPerPerson(t *testing.T) {
 	third.Key, third.Summary, third.Assignee = "PROJ-92", "Ann backlog fix", "Ann Example"
 	client.standupBacklogIssues = append(backlog, second, third)
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
-	next := pressStandupBacklog(t, openLoadedStandup(t, model))
+	next := openStandupWithBacklog(t, model)
 	next = pressStandupText(t, next, "tab")
 
 	view := next.render()

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -40,8 +41,9 @@ type standupState struct {
 	standupResumeSelected int
 	standupAppendedKey    string
 
-	// Backlog tickets worked on but not in an active sprint,
-	// fetched on the first b press and shown only while toggled on.
+	// Backlog tickets worked on but not in an active sprint. Shown by
+	// default and fetched right after the sprint loads; b hides or shows
+	// them for the session.
 	standupBacklogShown       bool
 	standupBacklogLoading     bool
 	standupBacklogLoaded      bool
@@ -192,9 +194,12 @@ func (m Model) startStandupBacklogLoad() (Model, tea.Cmd) {
 	m.activeStandupBacklogReqID = m.nextRequestID
 	m.standupBacklogLoading = true
 	m.standupBacklogErr = nil
-	requestID := m.activeStandupBacklogReqID
+	return m, m.submitStandupBacklogLoad(m.activeStandupBacklogReqID)
+}
+
+func (m Model) submitStandupBacklogLoad(requestID int) tea.Cmd {
 	request := m.standupLoadRequest()
-	return m, func() tea.Msg {
+	return func() tea.Msg {
 		err := m.workers.Submit(worker.Request{
 			ID:          requestID,
 			Kind:        worker.KindGetStandup,
@@ -458,7 +463,12 @@ func (m Model) renderStandup(layout browserLayout) string {
 		extraRows++
 	}
 	if m.standupBacklogShown && m.standupBacklogErr != nil {
-		b.WriteString(m.theme.Error.Render(truncate("Backlog failed: "+m.standupBacklogErr.Error()+" (b to hide, r to retry)", bodyWidth)))
+		if errors.Is(m.standupBacklogErr, standup.ErrNoBacklogScope) {
+			// Expected without a team or project: a note, not a failure.
+			b.WriteString(m.theme.Muted.Render(truncate("Backlog: unavailable, "+m.standupBacklogErr.Error()+" (b hides this line)", bodyWidth)))
+		} else {
+			b.WriteString(m.theme.Error.Render(truncate("Backlog failed: "+m.standupBacklogErr.Error()+" (b to hide, r to retry)", bodyWidth)))
+		}
 		b.WriteString("\n")
 		extraRows++
 	}
