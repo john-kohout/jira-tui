@@ -468,6 +468,12 @@ func (m *Model) replaceIssues(issues []jira.Issue) {
 	}
 	standupIssue, keepStandupIssue := m.standupAppendedIssue()
 
+	m.issueRank = make(map[string]int, len(issues))
+	for index, issue := range issues {
+		if _, seen := m.issueRank[issue.Key]; !seen {
+			m.issueRank[issue.Key] = index
+		}
+	}
 	m.issues = orderIssues(issues, m.sort)
 	if keepStandupIssue {
 		if issueIndexByKey(m.issues, standupIssue.Key) >= 0 {

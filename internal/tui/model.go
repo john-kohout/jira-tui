@@ -77,6 +77,7 @@ type listState struct {
 	offset             int
 	backlogFilters     backlogFilters
 	issuesCappedAt     int
+	issueRank          map[string]int
 	backlogCollapsed   map[string]bool
 	backlogPicker      backlogPickerState
 }

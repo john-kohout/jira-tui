@@ -50,7 +50,7 @@ func TestBuildBacklogSectionsOrdersActiveFutureThenBacklog(t *testing.T) {
 		{Key: "A-8", Sprints: []jira.Sprint{backlogActiveSprint}},
 	}
 
-	sections := buildBacklogSections(issues, nil)
+	sections := buildBacklogSections(issues, nil, nil)
 
 	want := []string{"sprint:9", "sprint:12", "sprint:11", "sprint:14", "sprint:13", "backlog"}
 	if got := backlogSectionKeys(sections); !reflect.DeepEqual(got, want) {
@@ -70,7 +70,7 @@ func TestBuildBacklogSectionsPlacesMultiSprintTickets(t *testing.T) {
 		{Key: "A-2", Sprints: []jira.Sprint{backlogLaterSprint, backlogClosedSprint, backlogNextSprint}},
 	}
 
-	sections := buildBacklogSections(issues, nil)
+	sections := buildBacklogSections(issues, nil, nil)
 
 	if got := backlogSectionKeys(sections); !reflect.DeepEqual(got, []string{"sprint:9", "sprint:12", "backlog"}) {
 		t.Fatalf("sections = %v", got)
@@ -357,7 +357,7 @@ func TestBacklogSubtaskWithoutSprintFollowsItsParent(t *testing.T) {
 		{Key: "SERV-3", Summary: "Orphan subtask", IsSubtask: true, ParentKey: "SERV-404"},
 	}
 
-	sections := buildBacklogSections(issues, nil)
+	sections := buildBacklogSections(issues, nil, nil)
 	if len(sections) != 2 {
 		t.Fatalf("sections = %v", backlogSectionKeys(sections))
 	}
@@ -547,5 +547,35 @@ func TestBacklogSearchInFlightIsReissuedWhenLeavingBacklog(t *testing.T) {
 	model = updated.(Model)
 	if len(model.issues) == 1 || model.issuesCappedAt == backlogMaxIssues {
 		t.Fatalf("500-issue result landed in Table: issues=%d cappedAt=%d", len(model.issues), model.issuesCappedAt)
+	}
+}
+
+func TestBacklogSectionKeepsSearchRankOrderAcrossSharedEpics(t *testing.T) {
+	model := newBacklogTestModel(t)
+	// Rank order as Jira's backlog page shows it: the epic first, then
+	// stories of two epics interleaved.
+	model.replaceIssues([]jira.Issue{
+		{Key: "SERV-1", IssueType: "Epic", HierarchyLevel: 1},
+		{Key: "SERV-101", ParentKey: "SERV-1", Sprints: []jira.Sprint{backlogActiveSprint}},
+		{Key: "SERV-102", Sprints: []jira.Sprint{backlogActiveSprint}},
+		{Key: "SERV-103", Sprints: []jira.Sprint{backlogActiveSprint}},
+		{Key: "SERV-104", ParentKey: "SERV-1", Sprints: []jira.Sprint{backlogActiveSprint}},
+		{Key: "SERV-105"},
+		{Key: "SERV-106", ParentKey: "SERV-1"},
+	})
+
+	sections := model.backlogSections()
+	keys := func(section backlogSection) []string {
+		var got []string
+		for _, index := range section.issues {
+			got = append(got, model.issues[index].Key)
+		}
+		return got
+	}
+	if got, want := keys(sections[0]), []string{"SERV-101", "SERV-102", "SERV-103", "SERV-104"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("active sprint = %v, want search rank order %v", got, want)
+	}
+	if got, want := keys(sections[len(sections)-1]), []string{"SERV-105", "SERV-106"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("backlog = %v, want search rank order %v", got, want)
 	}
 }

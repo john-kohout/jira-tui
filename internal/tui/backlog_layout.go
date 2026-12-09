@@ -145,9 +145,10 @@ func backlogSprintKey(sprint jira.Sprint) string {
 }
 
 // buildBacklogSections groups issues into active sprints, then future sprints,
-// then a trailing Backlog section that is always present. Issues keep their
-// view order inside a section; keep decides which of them are visible.
-func buildBacklogSections(issues []jira.Issue, keep func(jira.Issue) bool) []backlogSection {
+// then a trailing Backlog section that is always present. Issues keep the
+// order given by order (indexes into issues; nil means slice order) inside a
+// section; keep decides which of them are visible.
+func buildBacklogSections(issues []jira.Issue, order []int, keep func(jira.Issue) bool) []backlogSection {
 	var sprints []backlogSection
 	byKey := make(map[string]int)
 	backlog := backlogSection{key: backlogSectionKey, backlog: true}
@@ -155,7 +156,14 @@ func buildBacklogSections(issues []jira.Issue, keep func(jira.Issue) bool) []bac
 	for _, issue := range issues {
 		parents[issue.Key] = issue
 	}
-	for index, issue := range issues {
+	if order == nil {
+		order = make([]int, len(issues))
+		for index := range order {
+			order[index] = index
+		}
+	}
+	for _, index := range order {
+		issue := issues[index]
 		if !backlogListsIssue(issue) {
 			continue
 		}
@@ -212,7 +220,33 @@ func (m Model) backlogIssueVisible(issue jira.Issue) bool {
 }
 
 func (m Model) backlogSections() []backlogSection {
-	return buildBacklogSections(m.issues, m.backlogIssueVisible)
+	return buildBacklogSections(m.issues, m.backlogIssueOrder(), m.backlogIssueVisible)
+}
+
+// backlogIssueOrder lists m.issues indexes in the order the search returned
+// them, sorted by the sort mode. m.issues itself nests children under their
+// parent, which would pull an epic's stories together instead of keeping
+// Jira's rank order inside a sprint. Issues the search did not return go last.
+func (m Model) backlogIssueOrder() []int {
+	ranked := append([]jira.Issue(nil), m.issues...)
+	sort.SliceStable(ranked, func(left, right int) bool {
+		leftRank, leftOK := m.issueRank[ranked[left].Key]
+		rightRank, rightOK := m.issueRank[ranked[right].Key]
+		if leftOK != rightOK {
+			return leftOK
+		}
+		return leftOK && leftRank < rightRank
+	})
+	sortIssueGroup(ranked, m.sort)
+	indexByKey := make(map[string]int, len(m.issues))
+	for index, issue := range m.issues {
+		indexByKey[issue.Key] = index
+	}
+	order := make([]int, 0, len(ranked))
+	for _, issue := range ranked {
+		order = append(order, indexByKey[issue.Key])
+	}
+	return order
 }
 
 func (m Model) backlogSectionCollapsed(key string) bool {
