@@ -229,11 +229,13 @@ func (m Model) handleStandupBacklogResult(result worker.Result) (Model, tea.Cmd)
 	return m, nil
 }
 
-// standupBacklogStatus is the backlog line under the summary, or "" while
-// the backlog is hidden and has not failed.
+// standupBacklogStatus is the backlog line under the summary. The count is
+// team-wide; the people row and lane title carry each person's share. It is
+// "" only when a shown backlog failed before loading, since the error line
+// takes its place.
 func (m Model) standupBacklogStatus() string {
 	if !m.standupBacklogShown {
-		return ""
+		return "Backlog: hidden"
 	}
 	switch {
 	case m.standupBacklogLoading && !m.standupBacklogLoaded:
@@ -241,7 +243,7 @@ func (m Model) standupBacklogStatus() string {
 	case m.standupBacklogErr != nil && !m.standupBacklogLoaded:
 		return ""
 	}
-	status := fmt.Sprintf("Backlog: shown (%d)", m.standupReport.Backlog)
+	status := fmt.Sprintf("Backlog: shown · %d across team", m.standupReport.Backlog)
 	if len(m.standupBacklog) >= standup.DefaultBacklogMaxResults {
 		status += fmt.Sprintf(" · truncated to %d newest", standup.DefaultBacklogMaxResults)
 	}
@@ -485,12 +487,17 @@ func (m Model) renderStandup(layout browserLayout) string {
 }
 
 // standupPeopleLine lists everyone in walking order with the focused person
-// highlighted, so the next speaker is always visible.
+// highlighted, so the next speaker is always visible. People with backlog
+// tickets on screen carry their count ("Ann +1") so every backlog ticket
+// counted in the header can be found.
 func (m Model) standupPeopleLine(width int) string {
 	var parts []string
 	used := 0
 	for index, name := range m.standupOrder {
 		label := name
+		if lane, ok := m.standupReport.Lane(name); ok && lane.Backlog > 0 {
+			label += fmt.Sprintf(" +%d", lane.Backlog)
+		}
 		if used+len([]rune(label))+2 > width {
 			parts = append(parts, m.theme.Muted.Render("..."))
 			break

@@ -505,8 +505,8 @@ func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
 	client.standupBacklogIssues = backlogFixture()
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
 	next := openLoadedStandup(t, model)
-	if strings.Contains(next.render(), "PROJ-90") || strings.Contains(next.render(), "Backlog:") {
-		t.Fatal("backlog should be hidden by default")
+	if view := next.render(); strings.Contains(view, "PROJ-90") || !strings.Contains(view, "Backlog: hidden") {
+		t.Fatalf("backlog should be hidden by default:\n%s", view)
 	}
 
 	next = pressStandupBacklog(t, next)
@@ -523,14 +523,14 @@ func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
 	}
 	next = pressStandupText(t, next, "tab", "l")
 	view := next.render()
-	for _, want := range []string{"Backlog: shown (1)", "PROJ-90", "BACKLOG", "1 backlog", "Backlog: not in an active sprint", "b backlog"} {
+	for _, want := range []string{"Backlog: shown · 1 across team", "Bob Example +1", "PROJ-90", "BACKLOG", "1 backlog", "Backlog: not in an active sprint", "b backlog"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q:\n%s", want, view)
 		}
 	}
 
 	next = pressStandupBacklog(t, next)
-	if next.standupBacklogShown || strings.Contains(next.render(), "PROJ-90") || strings.Contains(next.render(), "Backlog:") {
+	if view := next.render(); next.standupBacklogShown || strings.Contains(view, "PROJ-90") || strings.Contains(view, "+1") || !strings.Contains(view, "Backlog: hidden") {
 		t.Fatalf("second b should hide the backlog:\n%s", next.render())
 	}
 	next = pressStandupBacklog(t, next)
@@ -604,5 +604,32 @@ func TestStandupBacklogSaysWhenTheCapWasHit(t *testing.T) {
 	partial := pressStandupBacklog(t, openLoadedStandup(t, newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))))
 	if view := partial.render(); strings.Contains(view, "truncated") {
 		t.Fatalf("a backlog under the cap should not say truncated:\n%s", view)
+	}
+}
+
+// TestStandupBacklogCountsReadAsTeamTotalAndPerPerson covers a header total
+// that differs from the focused lane's count: two backlog tickets for Bob and
+// one for Ann must read as "3 across team", "Bob Example +2", "Ann Example +1",
+// and Bob's lane title "2 backlog", so no count looks like a contradiction.
+func TestStandupBacklogCountsReadAsTeamTotalAndPerPerson(t *testing.T) {
+	client := standupFixtureClient()
+	backlog := backlogFixture()
+	second := backlog[0]
+	second.Key, second.Summary = "PROJ-91", "Second backlog fix"
+	third := backlog[0]
+	third.Key, third.Summary, third.Assignee = "PROJ-92", "Ann backlog fix", "Ann Example"
+	client.standupBacklogIssues = append(backlog, second, third)
+	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
+	next := pressStandupBacklog(t, openLoadedStandup(t, model))
+	next = pressStandupText(t, next, "tab")
+
+	view := next.render()
+	for _, want := range []string{"Backlog: shown · 3 across team", "Ann Example +1", "Bob Example +2", "2 backlog"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "Unassigned +") {
+		t.Fatalf("people without backlog tickets should not get a count:\n%s", view)
 	}
 }
