@@ -519,13 +519,13 @@ func (m *Model) updateIssueStatus(key string, status string) {
 	if detail, ok := m.details[key]; ok {
 		detail.Status = status
 		detail.Issue.Status = status
-		detail.Issue.StatusDone = done
+		detail.StatusDone = done
 		m.details[key] = detail
 	}
 	m.patchRetainedIssueDetail(key, func(detail *jira.IssueDetail) {
 		detail.Status = status
 		detail.Issue.Status = status
-		detail.Issue.StatusDone = done
+		detail.StatusDone = done
 	})
 	m.patchCurrentActiveViewIssue(key, func(issue *jira.Issue) {
 		issue.Status = status
