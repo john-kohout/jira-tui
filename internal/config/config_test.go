@@ -697,7 +697,7 @@ func TestSaveWritesConfigFileWithPrivatePermissions(t *testing.T) {
 	cfg.Notifications.AutoOpenPanel = true
 	cfg.Notifications.KeepPanelOpenUntilCleared = true
 	cfg.Notifications.MaxItems = 75
-	cfg.Keys.Submit = "ctrl+o"
+	cfg.Keys.Submit = "ctrl+q"
 
 	if err := SaveWithSecretStore(path, cfg, secrets); err != nil {
 		t.Fatalf("Save() error = %v", err)
@@ -729,7 +729,7 @@ func TestSaveWritesConfigFileWithPrivatePermissions(t *testing.T) {
 		"keep_panel_open_until_cleared = true",
 		"max_items = 75",
 		"[keys]",
-		`submit = "ctrl+o"`,
+		`submit = "ctrl+q"`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("saved config missing %q: %s", want, string(data))

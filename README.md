@@ -114,7 +114,8 @@ plaintext `api_token` values still load and are migrated the next time `jira con
 The config editor also includes saved views, profiles, runtime settings, Agile board selection for
 Sprint Actions, the default Jira Team settings, appearance skins,
 appearance colors, display symbol mode, persistent notifications, optional system notifications,
-the default Git branch template used by Start Work, and the submit key. Built-in skins are
+the default Git branch template used by Start Work, and the submit key (`[keys] submit`; `ctrl+o`
+is reserved for copying the ticket URL, so pick another key such as `alt+s`). Built-in skins are
 `default`, `focus`, `ops`, and `high-contrast`; each skin carries matching colors, status/priority
 emphasis, and issue icons. `display.symbol_mode` can still override the skin icon style.
 
@@ -275,6 +276,7 @@ For a fuller reference grouped by screen, see [docs/keyboard.md](docs/keyboard.m
 | `o`, `O` | Sort forward or backward |
 | `ctrl+d` | Diagnostics |
 | `ctrl+n` | Notifications |
+| `ctrl+o` | Copy the selected ticket URL |
 | `B` | Report a bug |
 | `?` | Contextual keyboard help |
 | `q`, `ctrl+c` | Quit outside focused editors and modals |

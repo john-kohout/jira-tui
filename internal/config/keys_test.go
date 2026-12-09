@@ -38,13 +38,13 @@ func TestLoadWithoutKeysSectionKeepsCtrlS(t *testing.T) {
 func TestLoadReadsTrimmedSubmitKey(t *testing.T) {
 	cfg, err := Load(LoadOptions{Path: writeConfig(t, keysTestBase+`
 [keys]
-submit = " ctrl+o "
+submit = " ctrl+q "
 `)})
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Keys.Submit != "ctrl+o" {
-		t.Fatalf("Keys.Submit = %q, want ctrl+o", cfg.Keys.Submit)
+	if cfg.Keys.Submit != "ctrl+q" {
+		t.Fatalf("Keys.Submit = %q, want ctrl+q", cfg.Keys.Submit)
 	}
 }
 
@@ -76,7 +76,7 @@ submit = "ctrl+c"
 }
 
 func TestValidateSubmitKey(t *testing.T) {
-	for _, input := range []string{"ctrl+s", "ctrl+o", "alt+s", "ctrl+alt+o", "f2", "f20", "ctrl+]", "alt+enter"} {
+	for _, input := range []string{"ctrl+s", "ctrl+q", "alt+s", "ctrl+alt+o", "f2", "f20", "ctrl+]", "alt+enter"} {
 		if err := ValidateSubmitKey(input); err != nil {
 			t.Fatalf("ValidateSubmitKey(%q) error = %v, want nil", input, err)
 		}
@@ -95,6 +95,7 @@ func TestValidateSubmitKey(t *testing.T) {
 		"ctrl+space": "already bound",
 		"ctrl+v":     "already bound",
 		"ctrl+k":     "already bound",
+		"ctrl+o":     "already bound",
 		"alt+b":      "already bound",
 		"ctrl+left":  "already bound",
 		"ctrl+right": "already bound",

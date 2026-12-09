@@ -3217,8 +3217,18 @@ func (m Model) copySelectedIssueKey() (Model, tea.Cmd) {
 
 func (m Model) copySelectedIssueURL() (Model, tea.Cmd) {
 	issue, ok := m.selectedIssue()
-	if !ok || strings.TrimSpace(issue.URL) == "" {
+	if !ok {
+		issue = jira.Issue{}
+	}
+	return m.copyIssueURL(issue)
+}
+
+// copyIssueURL copies the issue's browse URL (<site>/browse/<KEY>), the same
+// URL the open-in-browser action uses.
+func (m Model) copyIssueURL(issue jira.Issue) (Model, tea.Cmd) {
+	if strings.TrimSpace(issue.URL) == "" {
 		m.detailNotice = "No issue URL available."
+		m = m.mirrorDetailNoticeToToast()
 		return m, nil
 	}
 	target := issue.URL
@@ -3318,4 +3328,15 @@ func linkActionNotice(msg linkActionMsg) string {
 	default:
 		return msg.target
 	}
+}
+
+// mirrorDetailNoticeToToast shows the detail notice in the header toast on
+// screens that do not render ticket-detail notices (issue list, Standup).
+func (m Model) mirrorDetailNoticeToToast() Model {
+	if m.mode == modeDetail && !m.standupOpen {
+		return m
+	}
+	m.notificationToast = m.detailNotice
+	m.notificationToastAt = m.currentTime()
+	return m
 }

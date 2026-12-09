@@ -10,7 +10,7 @@ import (
 
 var (
 	ctrlSPress = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
-	ctrlOPress = tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
+	ctrlQPress = tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}
 )
 
 func useSubmitKey(t *testing.T, key string) {
@@ -42,7 +42,7 @@ func TestDefaultSubmitKeyRunsQueryWithCtrlS(t *testing.T) {
 }
 
 func TestConfiguredSubmitKeyRunsQueryAndCtrlSNoLongerDoes(t *testing.T) {
-	useSubmitKey(t, "ctrl+o")
+	useSubmitKey(t, "ctrl+q")
 	model := newQueryModelForSubmitKey(t)
 
 	updated, cmd := model.Update(ctrlSPress)
@@ -51,14 +51,14 @@ func TestConfiguredSubmitKeyRunsQueryAndCtrlSNoLongerDoes(t *testing.T) {
 		t.Fatalf("ctrl+s must not submit when rebound: cmd=%v queryOpen=%v jql=%q", cmd != nil, afterCtrlS.queryOpen, afterCtrlS.jql)
 	}
 	rendered := afterCtrlS.render()
-	if !strings.Contains(rendered, "ctrl+o Run JQL") || strings.Contains(rendered, "ctrl+s") {
-		t.Fatalf("query modal should advertise ctrl+o, not ctrl+s:\n%s", rendered)
+	if !strings.Contains(rendered, "ctrl+q Run JQL") || strings.Contains(rendered, "ctrl+s") {
+		t.Fatalf("query modal should advertise ctrl+q, not ctrl+s:\n%s", rendered)
 	}
 
-	updated, cmd = afterCtrlS.Update(ctrlOPress)
+	updated, cmd = afterCtrlS.Update(ctrlQPress)
 	next := updated.(Model)
 	if cmd == nil || next.queryOpen || !strings.Contains(next.jql, "Team Bifrost") {
-		t.Fatalf("ctrl+o should run the query: cmd=%v queryOpen=%v jql=%q", cmd != nil, next.queryOpen, next.jql)
+		t.Fatalf("ctrl+q should run the query: cmd=%v queryOpen=%v jql=%q", cmd != nil, next.queryOpen, next.jql)
 	}
 }
 
