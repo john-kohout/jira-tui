@@ -176,3 +176,29 @@ func TestTeamClauseJQL(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanBuiltInViewUpdateKeepsBoardFormWithoutABoard(t *testing.T) {
+	boardJQL := "filter = 4242 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
+	teamScope := ViewScope{Project: "ABC", TeamFieldID: "customfield_10001", TeamID: "17"}
+	views := []IssueView{{Name: "Current Sprint", JQL: boardJQL}}
+
+	if !MatchesBuiltInView(views[0], teamScope) {
+		t.Fatalf("board-form Current Sprint should count as a built-in")
+	}
+	if update := PlanBuiltInViewUpdate(views, teamScope); update.Pending() {
+		t.Fatalf("board form must not fall back to the team form: %#v", update.Replaced)
+	}
+
+	otherBoard := teamScope
+	otherBoard.BoardFilterID = 77
+	update := PlanBuiltInViewUpdate(views, otherBoard)
+	if !reflect.DeepEqual(update.Replaced, []string{"Current Sprint"}) ||
+		update.Views[0].JQL != "filter = 77 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC" {
+		t.Fatalf("update = %#v, want Current Sprint moved to board 77", update)
+	}
+
+	edited := IssueView{Name: "Current Sprint", JQL: "filter = 4242 AND sprint in openSprints() AND assignee = currentUser()"}
+	if MatchesBuiltInView(edited, teamScope) {
+		t.Fatalf("an edited board-form view must not count as a built-in")
+	}
+}

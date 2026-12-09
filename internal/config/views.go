@@ -13,6 +13,8 @@ const MyTeamViewName = "My Team"
 
 const currentSprintViewName = "Current Sprint"
 
+const currentSprintJQLSuffix = "sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
+
 var customFieldIDPattern = regexp.MustCompile(`^customfield_(\d+)$`)
 
 // ViewScope is what the built-in saved views are scoped by. Project is
@@ -93,7 +95,7 @@ func BuiltInViews(scope ViewScope) []IssueView {
 		},
 		{
 			Name: currentSprintViewName,
-			JQL:  fmt.Sprintf("%s AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC", sprintScope),
+			JQL:  sprintScope + " AND " + currentSprintJQLSuffix,
 		},
 	}
 	if team != "" {
@@ -133,8 +135,12 @@ func (u BuiltInViewUpdate) Pending() bool {
 
 // MatchesBuiltInView reports whether a saved view still holds, unedited, the
 // name and JQL some built-in generation wrote for this project and team: the
-// project-only form every earlier release wrote, or the team form.
+// project-only form every earlier release wrote, the team form, or the board
+// form of Current Sprint for any board filter.
 func MatchesBuiltInView(view IssueView, scope ViewScope) bool {
+	if isBoardSprintView(view) {
+		return true
+	}
 	for _, generated := range generatedViewForms(scope) {
 		if view.Name == generated.Name && view.JQL == generated.JQL && view.IncludeChildren == generated.IncludeChildren {
 			return true
@@ -146,7 +152,8 @@ func MatchesBuiltInView(view IssueView, scope ViewScope) bool {
 // PlanBuiltInViewUpdate works out which saved views can move to the
 // built-in text for scope. Only a view whose name, JQL and children flag
 // exactly match a generated built-in is touched; anything the user edited
-// is left alone. When at least one view is replaced and a team is set, a
+// is left alone, and a board-scoped Current Sprint only moves to another
+// board's filter. When at least one view is replaced and a team is set, a
 // missing My Team view is added after Current Sprint. The input is not
 // modified.
 func PlanBuiltInViewUpdate(views []IssueView, scope ViewScope) BuiltInViewUpdate {
@@ -157,7 +164,7 @@ func PlanBuiltInViewUpdate(views []IssueView, scope ViewScope) BuiltInViewUpdate
 	}
 	for i, view := range update.Views {
 		target, ok := findIssueView(targets, view.Name)
-		if !ok || target.JQL == view.JQL || !MatchesBuiltInView(view, scope) {
+		if !ok || target.JQL == view.JQL || !MatchesBuiltInView(view, scope) || (scope.BoardFilterID <= 0 && isBoardSprintView(view)) {
 			continue
 		}
 		update.Views[i].JQL = target.JQL
@@ -190,6 +197,24 @@ func generatedViewForms(scope ViewScope) []IssueView {
 		forms = append(forms, BuiltInViews(teamScope)...)
 	}
 	return forms
+}
+
+// isBoardSprintView reports whether a view is the unedited Current Sprint
+// built-in scoped by some board's filter.
+func isBoardSprintView(view IssueView) bool {
+	if view.Name != currentSprintViewName || view.IncludeChildren {
+		return false
+	}
+	rest, ok := strings.CutPrefix(view.JQL, "filter = ")
+	if !ok {
+		return false
+	}
+	id, rest, ok := strings.Cut(rest, " AND ")
+	if !ok || rest != currentSprintJQLSuffix {
+		return false
+	}
+	n, err := strconv.Atoi(id)
+	return err == nil && n > 0 && strconv.Itoa(n) == id
 }
 
 func findIssueView(views []IssueView, name string) (IssueView, bool) {

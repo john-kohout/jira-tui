@@ -150,9 +150,9 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 ### Browse And Triage
 
 - Saved views for assigned work, created/reported work, project open work, current sprint, watched
-  issues, and epics. With `queries.default_board_id` set, Current Sprint searches that board's
-  filter instead of the whole project; with only a team set (`default_team_field_id` and
-  `default_team_id`), it filters on the team field. Whenever a team is set, a My Team view lists
+  issues, and epics. With a team set (`default_team_field_id` and `default_team_id`), new
+  views filter Current Sprint on the team field instead of the whole project. With
+  `queries.default_board_id` set, the TUI offers to switch Current Sprint to that board's filter. Whenever a team is set, a My Team view lists
   the team's open tickets.
 - `L` switches local layouts: Lanes, Table, Workbench, Planning where sprint metadata is useful,
   and Backlog, which groups the view by sprint like Jira's board backlog.

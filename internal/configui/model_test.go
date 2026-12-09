@@ -656,3 +656,27 @@ func TestConfigEditorRegeneratesUneditedBuiltInsForANewProject(t *testing.T) {
 		t.Fatalf("views = %#v active = %q, want the XYZ built-ins", cfg.Views, cfg.ActiveView)
 	}
 }
+
+func TestConfigEditorRegeneratesBoardScopedBuiltInsForANewProject(t *testing.T) {
+	views := config.DefaultViews("ABC")
+	for i := range views {
+		if views[i].Name == "Current Sprint" {
+			views[i].JQL = "filter = 4242 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
+		}
+	}
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Assigned"), nil)
+	setFieldForTest(&model, "Default Project", "XYZ")
+
+	cfg, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	for _, view := range cfg.Views {
+		if strings.Contains(view.JQL, "ABC") || strings.Contains(view.JQL, "filter = 4242") {
+			t.Fatalf("view %q kept the old scope: %q", view.Name, view.JQL)
+		}
+		if view.Name == "Current Sprint" && view.JQL != "project = XYZ AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC" {
+			t.Fatalf("Current Sprint = %q", view.JQL)
+		}
+	}
+}
