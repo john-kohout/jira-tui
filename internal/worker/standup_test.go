@@ -10,7 +10,8 @@ import (
 
 func TestPoolGetStandupLoadsActiveSprintWithChangelog(t *testing.T) {
 	client := &fakeIssueSearcher{
-		sprintPage: jira.SprintPage{Sprints: []jira.Sprint{{ID: 300, Name: "Sprint 42", State: "active"}}},
+		sprintPage:   jira.SprintPage{Sprints: []jira.Sprint{{ID: 300, Name: "Sprint 42", State: "active"}}},
+		boardColumns: []jira.BoardColumn{{Name: "Review", StatusIDs: []string{"5"}}},
 		standupIssues: []jira.StandupIssue{{
 			Issue:          jira.Issue{Key: "ABC-1", Assignee: "Ann Example"},
 			StatusCategory: "indeterminate",
@@ -40,7 +41,7 @@ func TestPoolGetStandupLoadsActiveSprintWithChangelog(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 	snapshot := result.GetStandup.Snapshot
-	if snapshot.Sprint.ID != 300 || !snapshot.TeamFiltered || len(snapshot.Issues) != 1 {
+	if snapshot.Sprint.ID != 300 || !snapshot.TeamFiltered || len(snapshot.Issues) != 1 || len(snapshot.Columns) != 1 || client.columnsBoardID != 100 {
 		t.Fatalf("snapshot = %#v", snapshot)
 	}
 	if client.sprintBoardID != 100 || len(client.sprintStates) != 1 || client.sprintStates[0] != "active" {

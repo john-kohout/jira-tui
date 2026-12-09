@@ -45,10 +45,10 @@ func withStatusChange(issue jira.StandupIssue, when time.Time, from string, to s
 	return issue
 }
 
-func groupNames(report Report) []string {
-	names := make([]string, 0, len(report.Groups))
-	for _, group := range report.Groups {
-		names = append(names, group.Assignee)
+func laneNames(report Report) []string {
+	names := make([]string, 0, len(report.Lanes))
+	for _, lane := range report.Lanes {
+		names = append(names, lane.Assignee)
 	}
 	return names
 }
@@ -61,18 +61,44 @@ func itemKeys(items []Item) []string {
 	return keys
 }
 
-func findGroup(t *testing.T, report Report, assignee string) Group {
+func findLane(t *testing.T, report Report, assignee string) Lane {
 	t.Helper()
-	for _, group := range report.Groups {
-		if group.Assignee == assignee {
-			return group
-		}
+	lane, ok := report.Lane(assignee)
+	if !ok {
+		t.Fatalf("no lane %q in %v", assignee, laneNames(report))
 	}
-	t.Fatalf("no group %q in %v", assignee, groupNames(report))
-	return Group{}
+	return lane
 }
 
-func TestBuildGroupsByAssigneeWithUnassignedLast(t *testing.T) {
+// laneColumn returns the keys in one named column of one lane.
+func laneColumn(t *testing.T, report Report, assignee string, column string) []string {
+	t.Helper()
+	lane := findLane(t, report, assignee)
+	for index, name := range report.Columns {
+		if name == column {
+			return itemKeys(lane.Columns[index])
+		}
+	}
+	t.Fatalf("no column %q in %v", column, report.Columns)
+	return nil
+}
+
+func findItem(t *testing.T, report Report, key string) Item {
+	t.Helper()
+	for _, lane := range report.Lanes {
+		for _, items := range lane.Columns {
+			for _, item := range items {
+				if item.Issue.Key == key {
+					return item
+				}
+			}
+		}
+	}
+	t.Fatalf("no ticket %s in the report", key)
+	return Item{}
+}
+
+func TestBuildLanesByAssigneeWithUnassignedLast(t *testing.T) {
 	now := at(8, 10, 0)
 	report := Build([]jira.StandupIssue{
 		inProgress("PROJ-1", "Zed Example", now.Add(-time.Hour)),
@@ -84,11 +110,17 @@ func TestBuildGroupsByAssigneeWithUnassignedLast(t *testing.T) {
 	}, Options{Now: now})
 
 	want := []string{"alice Example", "Bob Example", "Zed Example", UnassignedName}
-	if got := groupNames(report); !reflect.DeepEqual(got, want) {
-		t.Fatalf("groups = %v, want %v", got, want)
+	if got := laneNames(report); !reflect.DeepEqual(got, want) {
+		t.Fatalf("lanes = %v, want %v", got, want)
 	}
-	if got := itemKeys(report.Items()); !reflect.DeepEqual(got, []string{"PROJ-3", "PROJ-4", "PROJ-6", "PROJ-1", "PROJ-2", "PROJ-5"}) {
-		t.Fatalf("items = %v", got)
+	if got := laneColumn(t, report, "Bob Example", "In Progress"); !reflect.DeepEqual(got, []string{"PROJ-4", "PROJ-6"}) {
+		t.Fatalf("Bob's In Progress = %v", got)
+	}
+	if got := laneColumn(t, report, UnassignedName, "In Progress"); !reflect.DeepEqual(got, []string{"PROJ-2", "PROJ-5"}) {
+		t.Fatalf("Unassigned In Progress = %v", got)
+	}
+	if lane := findLane(t, report, "Bob Example"); lane.Total != 2 {
+		t.Fatalf("Bob's total = %d", lane.Total)
 	}
 }
 
@@ -103,17 +135,16 @@ func TestBuildMovedUses24HourWindow(t *testing.T) {
 	if want := at(7, 10, 0); !report.WindowStart.Equal(want) {
 		t.Fatalf("window start = %s, want %s", report.WindowStart, want)
 	}
-	group := findGroup(t, report, "Ann")
-	if got := itemKeys(group.Moved); !reflect.DeepEqual(got, []string{"PROJ-3", "PROJ-1"}) {
-		t.Fatalf("moved = %v (newest first)", got)
+	if got := laneColumn(t, report, "Ann", "In Progress"); !reflect.DeepEqual(got, []string{"PROJ-3", "PROJ-1", "PROJ-2"}) {
+		t.Fatalf("In Progress = %v, want moved newest first, then the rest", got)
 	}
-	if got := itemKeys(group.Open); !reflect.DeepEqual(got, []string{"PROJ-2"}) {
-		t.Fatalf("open = %v", got)
+	if item := findItem(t, report, "PROJ-2"); item.Moved {
+		t.Fatalf("PROJ-2 last changed before the window: %#v", item)
 	}
-	if got := group.Moved[1].Changes; len(got) != 1 || got[0].Text != "To Do → In Progress" || got[0].Author != "A Developer" {
+	if got := findItem(t, report, "PROJ-1").Changes; len(got) != 1 || got[0].Text != "To Do → In Progress" || got[0].Author != "A Developer" {
 		t.Fatalf("status change = %#v", got)
 	}
-	if got := group.Moved[0].Changes; len(got) != 1 || !strings.Contains(got[0].Text, "comment or other activity") {
+	if got := findItem(t, report, "PROJ-3").Changes; len(got) != 1 || !strings.Contains(got[0].Text, "comment or other activity") {
 		t.Fatalf("update without changelog = %#v", got)
 	}
 	if report.Moved != 2 || report.InProgress != 3 {
@@ -131,12 +162,8 @@ func TestBuildMondayWindowReachesBackToFriday(t *testing.T) {
 	if want := at(4, 10, 0); !report.WindowStart.Equal(want) {
 		t.Fatalf("window start = %s, want Friday 10:00 %s", report.WindowStart, want)
 	}
-	group := findGroup(t, report, "Ann")
-	if got := itemKeys(group.Moved); !reflect.DeepEqual(got, []string{"PROJ-1"}) {
-		t.Fatalf("moved = %v", got)
-	}
-	if got := itemKeys(group.Open); !reflect.DeepEqual(got, []string{"PROJ-2"}) {
-		t.Fatalf("open = %v", got)
+	if !findItem(t, report, "PROJ-1").Moved || findItem(t, report, "PROJ-2").Moved {
+		t.Fatal("only the Friday 11:00 change is inside the window")
 	}
 }
 
@@ -153,7 +180,7 @@ func TestBuildSummarizesNonStatusFieldsByName(t *testing.T) {
 		},
 	}}
 	report := Build([]jira.StandupIssue{issue}, Options{Now: now})
-	changes := findGroup(t, report, "Ann").Moved[0].Changes
+	changes := findItem(t, report, "PROJ-1").Changes
 	if len(changes) != 1 || changes[0].Text != "In Progress → In Review; updated description, labels" {
 		t.Fatalf("changes = %#v", changes)
 	}
@@ -189,27 +216,27 @@ func TestBuildFlagsBlockedTickets(t *testing.T) {
 
 	report := Build([]jira.StandupIssue{flagged, linked, blockedTodo, idleTodo, oldDone, newlyDone}, Options{Now: now})
 
-	group := findGroup(t, report, "Ann")
-	byKey := map[string]Item{}
-	for _, item := range append(append([]Item{}, group.Moved...), group.Open...) {
-		byKey[item.Issue.Key] = item
-	}
-	for _, key := range []string{"PROJ-4", "PROJ-5"} {
-		if _, ok := byKey[key]; ok {
-			t.Fatalf("%s should be left out: not moved, not in progress, not blocked", key)
-		}
-	}
-	if item := byKey["PROJ-1"]; !item.Blocked || item.BlockedReason != "flagged" {
+	if item := findItem(t, report, "PROJ-1"); !item.Blocked || item.BlockedReason != "flagged" {
 		t.Fatalf("PROJ-1 = %#v", item)
 	}
-	if item := byKey["PROJ-2"]; !item.Blocked || item.BlockedReason != "blocked by PROJ-9, PROJ-10" {
+	if item := findItem(t, report, "PROJ-2"); !item.Blocked || item.BlockedReason != "blocked by PROJ-9, PROJ-10" {
 		t.Fatalf("PROJ-2 = %#v", item)
 	}
-	if item, ok := byKey["PROJ-3"]; !ok || !item.Blocked || item.Moved || item.Stale {
-		t.Fatalf("blocked To Do ticket should stay visible in Open without a stale flag: %#v", item)
+	if item := findItem(t, report, "PROJ-3"); !item.Blocked || item.Moved || item.Stale {
+		t.Fatalf("blocked To Do ticket should be flagged without a stale flag: %#v", item)
 	}
-	if item := byKey["PROJ-6"]; !item.Moved || item.Changes[0].Text != "In Review → Done" {
+	if item := findItem(t, report, "PROJ-6"); !item.Moved || item.Changes[0].Text != "In Review → Done" {
 		t.Fatalf("ticket finished in the window should show as moved: %#v", item)
+	}
+	// The lane is the person's whole sprint, quiet tickets included.
+	if got := laneColumn(t, report, "Ann", "To Do"); !reflect.DeepEqual(got, []string{"PROJ-3", "PROJ-4"}) {
+		t.Fatalf("To Do = %v, want the blocked ticket first", got)
+	}
+	if got := laneColumn(t, report, "Ann", "Done"); !reflect.DeepEqual(got, []string{"PROJ-6", "PROJ-5"}) {
+		t.Fatalf("Done = %v, want the newly moved ticket first", got)
+	}
+	if lane := findLane(t, report, "Ann"); lane.Total != 6 || lane.Blocked != 3 || lane.Moved != 3 {
+		t.Fatalf("lane counts = %#v", lane)
 	}
 	if report.Blocked != 3 {
 		t.Fatalf("blocked count = %d", report.Blocked)
@@ -229,26 +256,21 @@ func TestBuildFlagsStaleInProgressSkippingWeekends(t *testing.T) {
 
 	report := Build([]jira.StandupIssue{friday, thursday, review}, Options{Now: now})
 
-	group := findGroup(t, report, "Ann")
-	byKey := map[string]Item{}
-	for _, item := range group.Open {
-		byKey[item.Issue.Key] = item
-	}
-	if item := byKey["PROJ-1"]; !item.Stale || item.IdleDays != 2 {
+	if item := findItem(t, report, "PROJ-1"); !item.Stale || item.IdleDays != 2 {
 		t.Fatalf("Thursday 10:00 to Monday 10:00 is two weekdays idle: %#v", item)
 	}
-	if item := byKey["PROJ-2"]; item.Stale || item.IdleDays != 1 {
+	if item := findItem(t, report, "PROJ-2"); item.Stale || item.IdleDays != 1 {
 		t.Fatalf("Friday 09:00 to Monday 10:00 is one weekday idle, not stale: %#v", item)
 	}
-	if got := itemKeys(group.Open); !reflect.DeepEqual(got, []string{"PROJ-3", "PROJ-1", "PROJ-2"}) {
-		t.Fatalf("open order = %v, want blocked, then stale, then oldest update", got)
+	if got := laneColumn(t, report, "Ann", "In Progress"); !reflect.DeepEqual(got, []string{"PROJ-1", "PROJ-2"}) {
+		t.Fatalf("In Progress = %v, want the stale ticket first", got)
 	}
 	if report.Stale != 1 {
 		t.Fatalf("stale count = %d", report.Stale)
 	}
 
 	strict := Build([]jira.StandupIssue{friday}, Options{Now: now, StaleDays: 1})
-	if item := findGroup(t, strict, "Ann").Open[0]; !item.Stale {
+	if item := findItem(t, strict, "PROJ-2"); !item.Stale {
 		t.Fatalf("stale_days = 1 should flag a ticket idle one weekday: %#v", item)
 	}
 }
@@ -275,12 +297,20 @@ func TestWindowStartFromWeekend(t *testing.T) {
 }
 
 type fakeClient struct {
-	sprints  jira.SprintPage
-	boardID  int
-	jql      string
-	since    time.Time
-	issues   []jira.StandupIssue
-	sprintEr error
+	sprints     jira.SprintPage
+	boardID     int
+	jql         string
+	since       time.Time
+	issues      []jira.StandupIssue
+	sprintEr    error
+	columns     []jira.BoardColumn
+	columnsErr  error
+	columnBoard int
+}
+
+func (f *fakeClient) GetBoardColumns(_ context.Context, boardID int) ([]jira.BoardColumn, error) {
+	f.columnBoard = boardID
+	return f.columns, f.columnsErr
 }
 
 func (f *fakeClient) GetBoardSprints(_ context.Context, boardID int, _ []string, _, _ int) (jira.SprintPage, error) {
@@ -302,7 +332,8 @@ func activeSprintPage() jira.SprintPage {
 }
 
 func TestLoadWithoutTeamUsesWholeActiveSprint(t *testing.T) {
-	client := &fakeClient{sprints: activeSprintPage(), issues: []jira.StandupIssue{inProgress("PROJ-1", "Ann", at(8, 9, 0))}}
+	columns := []jira.BoardColumn{{Name: "To Do", StatusIDs: []string{"1"}}, {Name: "Review", StatusIDs: []string{"5"}}}
+	client := &fakeClient{sprints: activeSprintPage(), columns: columns, issues: []jira.StandupIssue{inProgress("PROJ-1", "Ann", at(8, 9, 0))}}
 	since := at(7, 10, 0)
 
 	snapshot, err := Load(context.Background(), client, LoadRequest{BoardID: 100, ProjectKey: "PROJ", Since: since})
@@ -320,6 +351,9 @@ func TestLoadWithoutTeamUsesWholeActiveSprint(t *testing.T) {
 	}
 	if snapshot.TeamFiltered || snapshot.Sprint.Name != "Sprint 42" || len(snapshot.Issues) != 1 {
 		t.Fatalf("snapshot = %#v", snapshot)
+	}
+	if client.columnBoard != 100 || !reflect.DeepEqual(snapshot.Columns, columns) {
+		t.Fatalf("board columns: board=%d columns=%#v", client.columnBoard, snapshot.Columns)
 	}
 }
 
@@ -350,8 +384,8 @@ func TestLoadWithoutBoardUsesProjectOpenSprints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if client.boardID != 0 {
-		t.Fatalf("board lookup should be skipped, got board %d", client.boardID)
+	if client.boardID != 0 || client.columnBoard != 0 {
+		t.Fatalf("board lookups should be skipped, got sprints %d columns %d", client.boardID, client.columnBoard)
 	}
 	if client.jql != `project = "PROJ" AND sprint in openSprints() ORDER BY assignee ASC, updated DESC` {
 		t.Fatalf("jql = %q", client.jql)
@@ -368,6 +402,10 @@ func TestLoadReportsMissingActiveSprint(t *testing.T) {
 	}
 	client = &fakeClient{sprintEr: errors.New("boom")}
 	if _, err := Load(context.Background(), client, LoadRequest{BoardID: 100}); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("err = %v", err)
+	}
+	client = &fakeClient{sprints: activeSprintPage(), columnsErr: errors.New("no board access")}
+	if _, err := Load(context.Background(), client, LoadRequest{BoardID: 100}); err == nil || !strings.Contains(err.Error(), "load board 100 columns: no board access") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -391,12 +429,8 @@ func TestBuildRankOnlyReorderIsNotMovement(t *testing.T) {
 
 	report := Build([]jira.StandupIssue{reordered}, Options{Now: now})
 
-	group := findGroup(t, report, "Ann")
-	if len(group.Moved) != 0 || report.Moved != 0 {
-		t.Fatalf("a Rank-only reorder is board housekeeping, not movement: moved = %v", itemKeys(group.Moved))
-	}
-	if got := itemKeys(group.Open); !reflect.DeepEqual(got, []string{"PROJ-1"}) {
-		t.Fatalf("open = %v", got)
+	if item := findItem(t, report, "PROJ-1"); item.Moved || report.Moved != 0 {
+		t.Fatalf("a Rank-only reorder is board housekeeping, not movement: %#v", item)
 	}
 }
 
@@ -407,7 +441,7 @@ func TestBuildRankOnlyReorderKeepsStaleClock(t *testing.T) {
 
 	report := Build([]jira.StandupIssue{reordered}, Options{Now: now})
 
-	item := findGroup(t, report, "Ann").Open[0]
+	item := findItem(t, report, "PROJ-1")
 	if !item.Stale || item.IdleDays != 3 {
 		t.Fatalf("Thursday 10:00 to Tuesday 10:00 is three weekdays idle despite the reorder: %#v", item)
 	}
@@ -426,7 +460,7 @@ func TestBuildSprintChangeCountsAsMovement(t *testing.T) {
 
 	report := Build([]jira.StandupIssue{issue}, Options{Now: now})
 
-	changes := findGroup(t, report, "Ann").Moved[0].Changes
+	changes := findItem(t, report, "PROJ-1").Changes
 	if len(changes) != 1 || changes[0].Text != "updated Sprint" {
 		t.Fatalf("changes = %#v", changes)
 	}
@@ -439,11 +473,98 @@ func TestBuildCommentActivityResetsStaleClock(t *testing.T) {
 
 	report := Build([]jira.StandupIssue{started}, Options{Now: now})
 
-	group := findGroup(t, report, "Ann")
-	if got := itemKeys(group.Moved); !reflect.DeepEqual(got, []string{"PROJ-1"}) {
-		t.Fatalf("moved = %v", got)
-	}
-	if item := group.Moved[0]; item.Stale || item.IdleDays != 0 {
+	if item := findItem(t, report, "PROJ-1"); !item.Moved || item.Stale || item.IdleDays != 0 {
 		t.Fatalf("a ticket commented an hour ago is not stale: %#v", item)
+	}
+}
+
+func withStatus(issue jira.StandupIssue, id string, name string, category string) jira.StandupIssue {
+	issue.StatusID = id
+	issue.Status = name
+	issue.StatusCategory = category
+	return issue
+}
+
+func TestBuildPlacesTicketsInBoardColumns(t *testing.T) {
+	now := at(8, 10, 0)
+	columns := []jira.BoardColumn{
+		{Name: "To Do", StatusIDs: []string{"1"}},
+		{Name: "In Progress", StatusIDs: []string{"3"}},
+		{Name: "Review", StatusIDs: []string{"10002"}},
+		{Name: "Done", StatusIDs: []string{"10003"}},
+	}
+	report := Build([]jira.StandupIssue{
+		withStatus(inProgress("PROJ-1", "Ann", at(8, 9, 0)), "10002", "In Review", "indeterminate"),
+		withStatus(inProgress("PROJ-2", "Ann", at(8, 9, 0)), "3", "In Progress", "indeterminate"),
+		withStatus(inProgress("PROJ-3", "Ann", at(8, 9, 0)), "1", "To Do", "new"),
+		withStatus(inProgress("PROJ-4", "Ann", at(8, 9, 0)), "10003", "Done", "done"),
+		// Statuses missing from the board fall back by category.
+		withStatus(inProgress("PROJ-5", "Ann", at(8, 9, 0)), "900", "Triage", "new"),
+		withStatus(inProgress("PROJ-6", "Ann", at(8, 9, 0)), "901", "Testing", "indeterminate"),
+		withStatus(inProgress("PROJ-7", "Ann", at(8, 9, 0)), "902", "Won't Do", "done"),
+	}, Options{Now: now, Columns: columns})
+
+	if want := []string{"To Do", "In Progress", "Review", "Done"}; !reflect.DeepEqual(report.Columns, want) {
+		t.Fatalf("columns = %v, want %v", report.Columns, want)
+	}
+	for column, want := range map[string][]string{
+		"To Do":       {"PROJ-3", "PROJ-5"},
+		"In Progress": {"PROJ-2", "PROJ-6"},
+		"Review":      {"PROJ-1"},
+		"Done":        {"PROJ-4", "PROJ-7"},
+	} {
+		if got := laneColumn(t, report, "Ann", column); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s = %v, want %v", column, got, want)
+		}
+	}
+}
+
+func TestBuildWithoutBoardColumnsUsesStatusCategories(t *testing.T) {
+	report := Build([]jira.StandupIssue{
+		withStatus(inProgress("PROJ-1", "Ann", at(8, 9, 0)), "1", "To Do", "new"),
+		withStatus(inProgress("PROJ-2", "Ann", at(8, 9, 0)), "10003", "Done", "done"),
+	}, Options{Now: at(8, 10, 0)})
+
+	if want := []string{"To Do", "In Progress", "Done"}; !reflect.DeepEqual(report.Columns, want) {
+		t.Fatalf("columns = %v, want %v", report.Columns, want)
+	}
+	if got := laneColumn(t, report, "Ann", "Done"); !reflect.DeepEqual(got, []string{"PROJ-2"}) {
+		t.Fatalf("Done = %v", got)
+	}
+}
+
+func TestLaneOrderKeepsPreviousOrderAndUnassignedLast(t *testing.T) {
+	report := Build([]jira.StandupIssue{
+		inProgress("PROJ-1", "Ann", at(8, 9, 0)),
+		inProgress("PROJ-2", "Bob", at(8, 9, 0)),
+		inProgress("PROJ-3", "", at(8, 9, 0)),
+		inProgress("PROJ-4", "Cat", at(8, 9, 0)),
+	}, Options{Now: at(8, 10, 0)})
+
+	if got := LaneOrder(report, nil); !reflect.DeepEqual(got, []string{"Ann", "Bob", "Cat", UnassignedName}) {
+		t.Fatalf("first order = %v", got)
+	}
+	// A shuffled order survives a refresh; people who left drop out and
+	// newcomers join before Unassigned.
+	got := LaneOrder(report, []string{UnassignedName, "Cat", "Gone", "Ann"})
+	if want := []string{"Cat", "Ann", "Bob", UnassignedName}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("kept order = %v, want %v", got, want)
+	}
+}
+
+func TestShuffleReordersPeopleAndKeepsUnassignedLast(t *testing.T) {
+	reverse := func(n int) []int {
+		perm := make([]int, n)
+		for index := range perm {
+			perm[index] = n - 1 - index
+		}
+		return perm
+	}
+	got := Shuffle([]string{"Ann", "Bob", UnassignedName, "Cat"}, reverse)
+	if want := []string{"Cat", "Bob", "Ann", UnassignedName}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("shuffled = %v, want %v", got, want)
+	}
+	if got := Shuffle([]string{"Ann"}, reverse); !reflect.DeepEqual(got, []string{"Ann"}) {
+		t.Fatalf("single person = %v", got)
 	}
 }

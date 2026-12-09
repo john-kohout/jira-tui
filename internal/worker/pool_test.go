@@ -2101,6 +2101,8 @@ func searchRequest(id int) Request {
 
 type fakeIssueSearcher struct {
 	standupIssues             []jira.StandupIssue
+	boardColumns              []jira.BoardColumn
+	columnsBoardID            int
 	standupJQL                string
 	standupSince              time.Time
 	issues                    []jira.Issue
@@ -3055,6 +3057,15 @@ func (f *fakeIssueSearcher) SearchStandupIssues(_ context.Context, jql string, s
 }
 
 func (b *blockingIssueSearcher) SearchStandupIssues(_ context.Context, _ string, _ time.Time, _ int) ([]jira.StandupIssue, error) {
+	return nil, nil
+}
+
+func (f *fakeIssueSearcher) GetBoardColumns(_ context.Context, boardID int) ([]jira.BoardColumn, error) {
+	f.columnsBoardID = boardID
+	return append([]jira.BoardColumn(nil), f.boardColumns...), nil
+}
+
+func (b *blockingIssueSearcher) GetBoardColumns(_ context.Context, _ int) ([]jira.BoardColumn, error) {
 	return nil, nil
 }
 

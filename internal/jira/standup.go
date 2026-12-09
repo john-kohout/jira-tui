@@ -25,10 +25,11 @@ const changelogTailPageSize = 100
 var customFieldIDPattern = regexp.MustCompile(`^customfield_(\d+)$`)
 
 // StandupIssue is an active-sprint ticket with the extra signals the standup
-// screen needs: status category, last update, Flagged state, open blockers,
-// and its recent changelog.
+// screen needs: status ID and category, last update, Flagged state, open
+// blockers, and its recent changelog.
 type StandupIssue struct {
 	Issue
+	StatusID       string
 	StatusCategory string
 	Updated        time.Time
 	Flagged        bool
@@ -48,6 +49,23 @@ type ChangeItem struct {
 	Field string
 	From  string
 	To    string
+}
+
+// BoardColumn is one agile board column and the status IDs mapped to it.
+type BoardColumn struct {
+	Name      string
+	StatusIDs []string
+}
+
+type boardConfigurationResponse struct {
+	ColumnConfig struct {
+		Columns []struct {
+			Name     string `json:"name"`
+			Statuses []struct {
+				ID string `json:"id"`
+			} `json:"statuses"`
+		} `json:"columns"`
+	} `json:"columnConfig"`
 }
 
 type standupSearchResponse struct {
@@ -156,6 +174,40 @@ func (c *Client) SearchStandupIssues(ctx context.Context, jql string, since time
 	return issues, nil
 }
 
+// GetBoardColumns returns a board's columns in display order. Columns with no
+// mapped status hold no tickets and are left out.
+func (c *Client) GetBoardColumns(ctx context.Context, boardID int) ([]BoardColumn, error) {
+	if boardID <= 0 {
+		return nil, fmt.Errorf("get jira board columns: missing board ID")
+	}
+	if c.requestTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.requestTimeout)
+		defer cancel()
+	}
+	if c.rest == nil {
+		return nil, fmt.Errorf("get jira board columns %d: REST service unavailable", boardID)
+	}
+	var response boardConfigurationResponse
+	endpoint := fmt.Sprintf("rest/agile/1.0/board/%d/configuration", boardID)
+	if _, err := c.restCallWithRetry(ctx, http.MethodGet, endpoint, "", nil, &response); err != nil {
+		return nil, fmt.Errorf("get jira board columns %d: %w", boardID, err)
+	}
+	var columns []BoardColumn
+	for _, raw := range response.ColumnConfig.Columns {
+		column := BoardColumn{Name: strings.TrimSpace(raw.Name)}
+		for _, status := range raw.Statuses {
+			if id := strings.TrimSpace(status.ID); id != "" {
+				column.StatusIDs = append(column.StatusIDs, id)
+			}
+		}
+		if column.Name != "" && len(column.StatusIDs) > 0 {
+			columns = append(columns, column)
+		}
+	}
+	return columns, nil
+}
+
 // flaggedFieldID finds Jira's "Flagged" (impediment) custom field from field
 // metadata instead of assuming one site's customfield ID. An empty ID with a
 // nil error means the site has no Flagged field.
@@ -208,8 +260,11 @@ func (c *Client) parseStandupIssue(raw *model.IssueScheme, rawFields map[string]
 		return issue
 	}
 	if fields := raw.Fields; fields != nil {
-		if fields.Status != nil && fields.Status.StatusCategory != nil {
-			issue.StatusCategory = strings.TrimSpace(fields.Status.StatusCategory.Key)
+		if fields.Status != nil {
+			issue.StatusID = strings.TrimSpace(fields.Status.ID)
+			if fields.Status.StatusCategory != nil {
+				issue.StatusCategory = strings.TrimSpace(fields.Status.StatusCategory.Key)
+			}
 		}
 		if fields.Updated != nil {
 			issue.Updated = time.Time(*fields.Updated)

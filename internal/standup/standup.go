@@ -1,7 +1,7 @@
 // Package standup turns active-sprint tickets into a daily standup report:
-// what moved recently, grouped by assignee, with blocked and stale work
-// flagged. Building the report is pure; Load is the only function that talks
-// to Jira, and callers run it on a background worker.
+// one swimlane per assignee, laid out by board column, with recent movement
+// and blocked and stale work flagged. Building the report is pure; Load is the
+// only function that talks to Jira, and callers run it on a background worker.
 package standup
 
 import (
@@ -23,12 +23,21 @@ const (
 	DefaultStaleDays = 2
 	// DefaultMaxResults bounds one standup load.
 	DefaultMaxResults = 200
-	// UnassignedName is the group label for tickets without an assignee.
+	// UnassignedName is the lane label for tickets without an assignee.
 	UnassignedName = "Unassigned"
 )
 
+// categoryColumns is the layout used without board columns: one column per
+// Jira status category, keyed by category key.
+var categoryColumns = []struct{ name, category string }{
+	{"To Do", "new"},
+	{"In Progress", "indeterminate"},
+	{"Done", "done"},
+}
+
 type Client interface {
 	GetBoardSprints(ctx context.Context, boardID int, states []string, startAt, maxResults int) (jira.SprintPage, error)
+	GetBoardColumns(ctx context.Context, boardID int) ([]jira.BoardColumn, error)
 	SearchStandupIssues(ctx context.Context, jql string, since time.Time, maxResults int) ([]jira.StandupIssue, error)
 }
 
@@ -48,6 +57,7 @@ type LoadRequest struct {
 type Snapshot struct {
 	Sprint       jira.Sprint
 	BoardID      int
+	Columns      []jira.BoardColumn
 	TeamFiltered bool
 	TeamName     string
 	JQL          string
@@ -55,9 +65,10 @@ type Snapshot struct {
 }
 
 // Load resolves the active sprint and fetches its tickets with changelog.
-// With a board ID it uses that board's active sprint; without one it falls
-// back to the project's open sprints. Without a configured team it returns
-// the whole sprint and marks the snapshot as unfiltered.
+// With a board ID it uses that board's active sprint and columns; without one
+// it falls back to the project's open sprints and status-category columns.
+// Without a configured team it returns the whole sprint and marks the
+// snapshot as unfiltered.
 func Load(ctx context.Context, client Client, request LoadRequest) (Snapshot, error) {
 	snapshot := Snapshot{BoardID: request.BoardID}
 	var clauses []string
@@ -71,6 +82,11 @@ func Load(ctx context.Context, client Client, request LoadRequest) (Snapshot, er
 		}
 		snapshot.Sprint = sprint
 		clauses = append(clauses, fmt.Sprintf("sprint = %d", sprint.ID))
+		columns, err := client.GetBoardColumns(ctx, request.BoardID)
+		if err != nil {
+			return Snapshot{}, fmt.Errorf("load board %d columns: %w", request.BoardID, err)
+		}
+		snapshot.Columns = columns
 	} else {
 		if project := strings.TrimSpace(request.ProjectKey); project != "" {
 			clauses = append(clauses, "project = "+quoteJQLValue(project))
@@ -118,11 +134,13 @@ func quoteJQLValue(value string) string {
 	return `"` + strings.ReplaceAll(value, `"`, `\"`) + `"`
 }
 
-// Options controls report building. Zero values use the defaults.
+// Options controls report building. Zero values use the defaults; without
+// Columns the report uses one column per status category.
 type Options struct {
 	Now       time.Time
 	Window    time.Duration
 	StaleDays int
+	Columns   []jira.BoardColumn
 }
 
 // Change is one changelog entry inside the report window, rendered as text.
@@ -144,85 +162,212 @@ type Item struct {
 	IdleDays      int
 }
 
-// Group is one assignee's standup: what moved, then what is still open.
-type Group struct {
+// Lane is one assignee's sprint: their tickets per report column, in the same
+// order as Report.Columns.
+type Lane struct {
 	Assignee string
-	Moved    []Item
-	Open     []Item
+	Columns  [][]Item
+	Total    int
+	Moved    int
+	Blocked  int
+	Stale    int
 }
 
 // Report is the whole standup screen's data.
 type Report struct {
 	WindowStart time.Time
-	Groups      []Group
+	Columns     []string
+	Lanes       []Lane
 	Moved       int
 	InProgress  int
 	Blocked     int
 	Stale       int
 }
 
-// Items returns every report item in display order: groups in order, each
-// group's moved tickets before its open tickets.
-func (r Report) Items() []Item {
-	var items []Item
-	for _, group := range r.Groups {
-		items = append(items, group.Moved...)
-		items = append(items, group.Open...)
+// Lane returns the named assignee's lane.
+func (r Report) Lane(assignee string) (Lane, bool) {
+	for _, lane := range r.Lanes {
+		if lane.Assignee == assignee {
+			return lane, true
+		}
 	}
-	return items
+	return Lane{}, false
 }
 
-// Build groups tickets by assignee and flags movement, blockers, and stale
-// work. A ticket "moved" when it has non-Rank changelog entries, or a Jira
-// update not explained by a Rank change, inside the window. Open tickets are
-// the ones still in progress, plus any unfinished ticket that is blocked;
-// finished or not-started tickets that did not move are left out.
+// Build puts every ticket in its assignee's lane under its board column and
+// flags movement, blockers, and stale work. A ticket "moved" when it has
+// non-Rank changelog entries, or a Jira update not explained by a Rank
+// change, inside the window. Lanes are sorted by name with Unassigned last.
 func Build(issues []jira.StandupIssue, opts Options) Report {
 	opts = withDefaults(opts)
-	report := Report{WindowStart: WindowStart(opts.Now, opts.Window)}
+	layout := newColumnLayout(opts.Columns)
+	report := Report{WindowStart: WindowStart(opts.Now, opts.Window), Columns: layout.names}
 	staleAfter := time.Duration(opts.StaleDays) * 24 * time.Hour
-	groups := map[string]*Group{}
+	lanes := map[string]*Lane{}
 	for _, issue := range issues {
 		item := buildItem(issue, report.WindowStart, opts.Now, staleAfter)
-		done := strings.EqualFold(issue.StatusCategory, "done")
-		if !item.Moved && (done || (!item.InProgress && !item.Blocked)) {
-			continue
-		}
 		name := assigneeName(issue.Assignee)
-		group, ok := groups[name]
+		lane, ok := lanes[name]
 		if !ok {
-			group = &Group{Assignee: name}
-			groups[name] = group
+			lane = &Lane{Assignee: name, Columns: make([][]Item, len(layout.names))}
+			lanes[name] = lane
 		}
+		column := layout.column(issue)
+		lane.Columns[column] = append(lane.Columns[column], item)
+		lane.Total++
 		if item.Moved {
-			group.Moved = append(group.Moved, item)
+			lane.Moved++
 			report.Moved++
-		} else {
-			group.Open = append(group.Open, item)
 		}
 		if item.InProgress {
 			report.InProgress++
 		}
 		if item.Blocked {
+			lane.Blocked++
 			report.Blocked++
 		}
 		if item.Stale {
+			lane.Stale++
 			report.Stale++
 		}
 	}
-	for _, group := range groups {
-		sortMoved(group.Moved)
-		sortOpen(group.Open)
-		report.Groups = append(report.Groups, *group)
-	}
-	sort.SliceStable(report.Groups, func(i, j int) bool {
-		left, right := report.Groups[i].Assignee, report.Groups[j].Assignee
-		if (left == UnassignedName) != (right == UnassignedName) {
-			return right == UnassignedName
+	for _, lane := range lanes {
+		for _, items := range lane.Columns {
+			sortCards(items)
 		}
-		return strings.ToLower(left) < strings.ToLower(right)
+		report.Lanes = append(report.Lanes, *lane)
+	}
+	sort.SliceStable(report.Lanes, func(i, j int) bool {
+		return laneLess(report.Lanes[i].Assignee, report.Lanes[j].Assignee)
 	})
 	return report
+}
+
+func laneLess(left string, right string) bool {
+	if (left == UnassignedName) != (right == UnassignedName) {
+		return right == UnassignedName
+	}
+	return strings.ToLower(left) < strings.ToLower(right)
+}
+
+// columnLayout maps a ticket to a report column: by status ID when board
+// columns are known, otherwise by status category.
+type columnLayout struct {
+	names    []string
+	byStatus map[string]int
+}
+
+func newColumnLayout(columns []jira.BoardColumn) columnLayout {
+	layout := columnLayout{byStatus: map[string]int{}}
+	for _, column := range columns {
+		layout.names = append(layout.names, column.Name)
+		for _, id := range column.StatusIDs {
+			layout.byStatus[id] = len(layout.names) - 1
+		}
+	}
+	if len(layout.names) == 0 {
+		for _, column := range categoryColumns {
+			layout.names = append(layout.names, column.name)
+		}
+	}
+	return layout
+}
+
+// column places a ticket. A status missing from the board (or an unknown
+// category) falls back by category: not started goes first, done goes last,
+// anything else goes to the second column.
+func (l columnLayout) column(issue jira.StandupIssue) int {
+	if index, ok := l.byStatus[strings.TrimSpace(issue.StatusID)]; ok {
+		return index
+	}
+	last := len(l.names) - 1
+	switch strings.ToLower(strings.TrimSpace(issue.StatusCategory)) {
+	case "new":
+		return 0
+	case "done":
+		return last
+	case "indeterminate":
+		return min(1, last)
+	default:
+		return 0
+	}
+}
+
+// sortCards puts the cards worth talking about first: blocked, then stale,
+// then recently moved (newest first); the rest keep Jira's order.
+func sortCards(items []Item) {
+	rank := func(item Item) int {
+		switch {
+		case item.Blocked:
+			return 0
+		case item.Stale:
+			return 1
+		case item.Moved:
+			return 2
+		default:
+			return 3
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		left, right := rank(items[i]), rank(items[j])
+		if left != right {
+			return left < right
+		}
+		if left == 2 {
+			return latestChange(items[i]).After(latestChange(items[j]))
+		}
+		return false
+	})
+}
+
+// LaneOrder returns the order to walk lanes in: names from previous that still
+// have a lane keep their place, new lanes follow in report order, and
+// Unassigned always comes last.
+func LaneOrder(report Report, previous []string) []string {
+	present := map[string]bool{}
+	for _, lane := range report.Lanes {
+		present[lane.Assignee] = true
+	}
+	order := make([]string, 0, len(report.Lanes))
+	seen := map[string]bool{}
+	for _, name := range previous {
+		if present[name] && !seen[name] && name != UnassignedName {
+			order = append(order, name)
+			seen[name] = true
+		}
+	}
+	for _, lane := range report.Lanes {
+		if !seen[lane.Assignee] && lane.Assignee != UnassignedName {
+			order = append(order, lane.Assignee)
+			seen[lane.Assignee] = true
+		}
+	}
+	if present[UnassignedName] {
+		order = append(order, UnassignedName)
+	}
+	return order
+}
+
+// Shuffle reorders people with perm (such as rand.Perm), keeping Unassigned
+// last.
+func Shuffle(order []string, perm func(n int) []int) []string {
+	var people []string
+	unassigned := false
+	for _, name := range order {
+		if name == UnassignedName {
+			unassigned = true
+			continue
+		}
+		people = append(people, name)
+	}
+	shuffled := make([]string, 0, len(order))
+	for _, index := range perm(len(people)) {
+		shuffled = append(shuffled, people[index])
+	}
+	if unassigned {
+		shuffled = append(shuffled, UnassignedName)
+	}
+	return shuffled
 }
 
 func withDefaults(opts Options) Options {
@@ -354,30 +499,11 @@ func assigneeName(name string) string {
 	return name
 }
 
-func sortMoved(items []Item) {
-	sort.SliceStable(items, func(i, j int) bool {
-		return latestChange(items[i]).After(latestChange(items[j]))
-	})
-}
-
 func latestChange(item Item) time.Time {
 	if len(item.Changes) == 0 {
 		return time.Time{}
 	}
 	return item.Changes[0].At
-}
-
-func sortOpen(items []Item) {
-	sort.SliceStable(items, func(i, j int) bool {
-		left, right := items[i], items[j]
-		if left.Blocked != right.Blocked {
-			return left.Blocked
-		}
-		if left.Stale != right.Stale {
-			return left.Stale
-		}
-		return left.Issue.Updated.Before(right.Issue.Updated)
-	})
 }
 
 // WindowStart returns the start of a look-back window of `window` weekday

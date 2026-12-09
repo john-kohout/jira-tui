@@ -2,10 +2,12 @@ package tui
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/jcharette/jira-tui/internal/jira"
 	"github.com/jcharette/jira-tui/internal/standup"
 	"github.com/jcharette/jira-tui/internal/worker"
@@ -16,8 +18,9 @@ import (
 // changelog-expanded search pages, and occasional changelog tail reads.
 const standupLoadTimeoutFactor = 4
 
-// standupState is the read-only standup screen: the active sprint's tickets
-// grouped by assignee with recent movement and blocked/stale flags.
+// standupState is the read-only standup screen: one swimlane per person for
+// the active sprint, walked one person at a time. The lane order (shuffled or
+// not) lasts for the session.
 type standupState struct {
 	standupOpen           bool
 	standupLoading        bool
@@ -26,7 +29,11 @@ type standupState struct {
 	standupSnapshot       standup.Snapshot
 	standupReport         standup.Report
 	standupSyncedAt       time.Time
-	standupSelected       int
+	standupOrder          []string
+	standupLane           int
+	standupColumn         int
+	standupRow            int
+	standupPerm           func(n int) []int
 	standupStaleDays      int
 	activeStandupReqID    int
 	standupResume         bool
@@ -58,7 +65,6 @@ func WithStandupOnStart() Option {
 
 func (m Model) openStandup() (Model, tea.Cmd) {
 	m.standupOpen = true
-	m.standupSelected = 0
 	return m.startStandupLoad()
 }
 
@@ -113,6 +119,7 @@ func (m Model) handleStandupResult(result worker.Result) (Model, tea.Cmd) {
 		m.standupErr = fmt.Errorf("standup load returned no data")
 		return m, nil
 	}
+	focused := m.standupFocusedName()
 	m.standupErr = nil
 	m.standupLoaded = true
 	m.standupSnapshot = result.GetStandup.Snapshot
@@ -120,13 +127,96 @@ func (m Model) handleStandupResult(result worker.Result) (Model, tea.Cmd) {
 	m.standupReport = standup.Build(m.standupSnapshot.Issues, standup.Options{
 		Now:       m.now(),
 		StaleDays: m.standupStaleDays,
+		Columns:   m.standupSnapshot.Columns,
 	})
-	m.standupSelected = clamp(m.standupSelected, 0, max(0, len(m.standupReport.Items())-1))
+	m.standupOrder = standup.LaneOrder(m.standupReport, m.standupOrder)
+	m.standupLane = clamp(m.standupLane, 0, max(0, len(m.standupOrder)-1))
+	for index, name := range m.standupOrder {
+		if name == focused {
+			m.standupLane = index
+		}
+	}
+	m.clampStandupCard()
 	return m, nil
 }
 
+// standupFocusedName is the assignee whose lane has focus, or "" before load.
+func (m Model) standupFocusedName() string {
+	if m.standupLane < 0 || m.standupLane >= len(m.standupOrder) {
+		return ""
+	}
+	return m.standupOrder[m.standupLane]
+}
+
+func (m Model) standupFocusedLane() (standup.Lane, bool) {
+	return m.standupReport.Lane(m.standupFocusedName())
+}
+
+// focusStandupLane moves to another person and selects their first card.
+func (m *Model) focusStandupLane(index int) {
+	m.standupLane = clamp(index, 0, max(0, len(m.standupOrder)-1))
+	m.standupColumn = 0
+	m.standupRow = 0
+	if lane, ok := m.standupFocusedLane(); ok && len(lane.Columns) > 0 && len(lane.Columns[0]) == 0 {
+		m.moveStandupColumn(1)
+	}
+}
+
+// moveStandupColumn steps to the next column in direction that has cards.
+func (m *Model) moveStandupColumn(direction int) {
+	lane, ok := m.standupFocusedLane()
+	if !ok {
+		return
+	}
+	for column := m.standupColumn + direction; column >= 0 && column < len(lane.Columns); column += direction {
+		if len(lane.Columns[column]) > 0 {
+			m.standupColumn = column
+			m.standupRow = clamp(m.standupRow, 0, len(lane.Columns[column])-1)
+			return
+		}
+	}
+}
+
+func (m *Model) clampStandupCard() {
+	lane, ok := m.standupFocusedLane()
+	if !ok || len(lane.Columns) == 0 {
+		m.standupColumn, m.standupRow = 0, 0
+		return
+	}
+	m.standupColumn = clamp(m.standupColumn, 0, len(lane.Columns)-1)
+	if len(lane.Columns[m.standupColumn]) == 0 {
+		m.standupRow = 0
+		m.moveStandupColumn(1)
+		m.moveStandupColumn(-1)
+		return
+	}
+	m.standupRow = clamp(m.standupRow, 0, len(lane.Columns[m.standupColumn])-1)
+}
+
+// standupSelectedItem is the card under the cursor in the focused lane.
+func (m Model) standupSelectedItem() (standup.Item, bool) {
+	lane, ok := m.standupFocusedLane()
+	if !ok || m.standupColumn >= len(lane.Columns) {
+		return standup.Item{}, false
+	}
+	items := lane.Columns[m.standupColumn]
+	if m.standupRow < 0 || m.standupRow >= len(items) {
+		return standup.Item{}, false
+	}
+	return items[m.standupRow], true
+}
+
+func (m Model) shuffleStandup() Model {
+	perm := m.standupPerm
+	if perm == nil {
+		perm = rand.Perm
+	}
+	m.standupOrder = standup.Shuffle(m.standupOrder, perm)
+	m.focusStandupLane(0)
+	return m
+}
+
 func (m Model) updateStandup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	items := m.standupReport.Items()
 	switch msg.String() {
 	case "ctrl+c", "q":
 		m.workers.Stop()
@@ -134,14 +224,22 @@ func (m Model) updateStandup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.standupOpen = false
 		return m, nil
+	case "n":
+		m.focusStandupLane(m.standupLane + 1)
+	case "p":
+		m.focusStandupLane(m.standupLane - 1)
+	case "s":
+		return m.shuffleStandup(), nil
+	case "l", "right":
+		m.moveStandupColumn(1)
+	case "h", "left":
+		m.moveStandupColumn(-1)
 	case "j", "down":
-		m.standupSelected = clamp(m.standupSelected+1, 0, max(0, len(items)-1))
+		m.standupRow++
+		m.clampStandupCard()
 	case "k", "up":
-		m.standupSelected = clamp(m.standupSelected-1, 0, max(0, len(items)-1))
-	case "g", "home":
-		m.standupSelected = 0
-	case "G", "end":
-		m.standupSelected = max(0, len(items)-1)
+		m.standupRow = max(0, m.standupRow-1)
+		m.clampStandupCard()
 	case "r":
 		return m.startStandupLoad()
 	case "enter":
@@ -154,11 +252,10 @@ func (m Model) updateStandup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // standup row. A ticket that is not in the current issue list is added for
 // the duration of the visit and removed again when esc returns to standup.
 func (m Model) openSelectedStandupIssue() (tea.Model, tea.Cmd) {
-	items := m.standupReport.Items()
-	if len(items) == 0 {
+	item, ok := m.standupSelectedItem()
+	if !ok {
 		return m, nil
 	}
-	item := items[clamp(m.standupSelected, 0, len(items)-1)]
 	m.standupResume = true
 	m.standupResumeSelected = m.selected
 	m.standupAppendedKey = ""
@@ -233,21 +330,144 @@ func (m Model) renderStandup(layout browserLayout) string {
 		b.WriteString(m.theme.Error.Render(truncate("Last refresh failed: "+m.standupErr.Error(), bodyWidth)))
 		b.WriteString("\n")
 	}
-	b.WriteString("\n")
-	if len(m.standupReport.Groups) == 0 {
-		b.WriteString(m.detailEmptyState("Nothing moved since "+m.standupWindowLabel()+" and nothing is in progress.", bodyWidth))
+	lane, ok := m.standupFocusedLane()
+	if !ok {
+		b.WriteString("\n")
+		b.WriteString(m.detailEmptyState("No tickets in the sprint.", bodyWidth))
 		return m.theme.ActivePane.Width(width).Render(b.String())
 	}
-	lines, selectedLine := m.standupLines(bodyWidth)
-	rows := max(5, m.boundedPanelBodyRows(4+m.standupNoticeRows(bodyWidth)))
-	start := clamp(selectedLine-rows/3, 0, max(0, len(lines)-rows))
-	end := min(len(lines), start+rows)
-	b.WriteString(strings.Join(lines[start:end], "\n"))
-	if start > 0 || end < len(lines) {
-		b.WriteString("\n")
-		b.WriteString(m.theme.Muted.Render(fmt.Sprintf("Lines %d-%d of %d", start+1, end, len(lines))))
+	b.WriteString(m.standupPeopleLine(bodyWidth))
+	b.WriteString("\n\n")
+	b.WriteString(m.standupLaneTitle(lane, bodyWidth))
+	b.WriteString("\n")
+	detail := m.standupCardDetail(bodyWidth)
+	rows := max(4, m.boundedPanelBodyRows(7+m.standupNoticeRows(bodyWidth)+len(detail)))
+	b.WriteString(strings.Join(m.standupLaneLines(lane, bodyWidth, rows), "\n"))
+	if len(detail) > 0 {
+		b.WriteString("\n\n")
+		b.WriteString(strings.Join(detail, "\n"))
 	}
 	return m.theme.ActivePane.Width(width).Render(strings.TrimRight(b.String(), "\n"))
+}
+
+// standupPeopleLine lists everyone in walking order with the focused person
+// highlighted, so the next speaker is always visible.
+func (m Model) standupPeopleLine(width int) string {
+	var parts []string
+	used := 0
+	for index, name := range m.standupOrder {
+		label := name
+		if used+len([]rune(label))+2 > width {
+			parts = append(parts, m.theme.Muted.Render("..."))
+			break
+		}
+		used += len([]rune(label)) + 2
+		if index == m.standupLane {
+			parts = append(parts, m.theme.Selected.Render(label))
+		} else {
+			parts = append(parts, m.theme.Muted.Render(label))
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
+func (m Model) standupLaneTitle(lane standup.Lane, width int) string {
+	counts := fmt.Sprintf("%d/%d   %d tickets   %d moved   %d blocked   %d stale",
+		m.standupLane+1, len(m.standupOrder), lane.Total, lane.Moved, lane.Blocked, lane.Stale)
+	return m.theme.PaneTitle.Render(fitLeft(lane.Assignee, max(12, width-len(counts)-2))) + "  " + m.theme.Muted.Render(counts)
+}
+
+// standupLaneLines draws the focused lane as side-by-side board columns, two
+// lines per card, scrolled so the selected card stays in view.
+func (m Model) standupLaneLines(lane standup.Lane, width int, rows int) []string {
+	columns := m.standupReport.Columns
+	if len(columns) == 0 {
+		return nil
+	}
+	gap := 2
+	cellWidth := max(10, (width-gap*(len(columns)-1))/len(columns))
+	cardRows := max(1, (rows-2)/2)
+	cells := make([][]string, len(columns))
+	for index, name := range columns {
+		items := lane.Columns[index]
+		header := fitLeft(fmt.Sprintf("%s (%d)", name, len(items)), cellWidth)
+		cells[index] = append(cells[index], m.theme.FieldLabel.Render(padRight(header, cellWidth)))
+		cells[index] = append(cells[index], m.theme.Muted.Render(strings.Repeat("─", cellWidth)))
+		start := 0
+		if index == m.standupColumn {
+			start = clamp(m.standupRow-cardRows+1, 0, max(0, len(items)-cardRows))
+		}
+		end := min(len(items), start+cardRows)
+		for row := start; row < end; row++ {
+			selected := index == m.standupColumn && row == m.standupRow
+			cells[index] = append(cells[index], m.standupCardLines(items[row], selected, cellWidth)...)
+		}
+		if hidden := len(items) - (end - start); hidden > 0 {
+			cells[index] = append(cells[index], m.theme.Muted.Render(padRight(fmt.Sprintf("+%d more", hidden), cellWidth)))
+		}
+	}
+	height := 0
+	for _, cell := range cells {
+		height = max(height, len(cell))
+	}
+	blank := strings.Repeat(" ", cellWidth)
+	lines := make([]string, 0, height)
+	for row := 0; row < height; row++ {
+		parts := make([]string, len(cells))
+		for index, cell := range cells {
+			parts[index] = blank
+			if row < len(cell) {
+				parts[index] = cell[row]
+			}
+		}
+		lines = append(lines, strings.TrimRight(strings.Join(parts, strings.Repeat(" ", gap)), " "))
+	}
+	return lines
+}
+
+// standupCardLines is one card: key and flags, then the summary, each padded
+// to the column width.
+func (m Model) standupCardLines(item standup.Item, selected bool, width int) []string {
+	cursor := "  "
+	style := m.theme.Text
+	summaryStyle := m.theme.Muted
+	if selected {
+		cursor = "> "
+		style = m.theme.Selected
+		summaryStyle = m.theme.Selected
+	}
+	key := fitLeft(cursor+item.Issue.Key, width)
+	used := lipgloss.Width(key)
+	top := style.Render(key)
+	if flags := standupFlags(item); flags != "" && used+1 < width {
+		flagStyle := m.theme.Warning
+		if item.Blocked {
+			flagStyle = m.theme.Error
+		}
+		flags = fitLeft(flags, width-used-1)
+		top += " " + flagStyle.Render(flags)
+		used += 1 + lipgloss.Width(flags)
+	}
+	top += strings.Repeat(" ", max(0, width-used))
+	summary := summaryStyle.Render(padRight(fitLeft("  "+item.Issue.Summary, width), width))
+	return []string{top, summary}
+}
+
+// standupCardDetail spells out the selected card: summary, blocker, and the
+// latest changes inside the window.
+func (m Model) standupCardDetail(width int) []string {
+	item, ok := m.standupSelectedItem()
+	if !ok {
+		return nil
+	}
+	lines := []string{m.theme.Text.Render(truncate(item.Issue.Key+" · "+item.Issue.Status+" · "+item.Issue.Summary, width))}
+	if item.Blocked {
+		lines = append(lines, m.theme.Error.Render(truncate("Blocked: "+item.BlockedReason, width)))
+	}
+	for _, change := range standupChangeLines(item, 2, m.now().Location()) {
+		lines = append(lines, m.theme.Muted.Render(truncate(change, width)))
+	}
+	return lines
 }
 
 func (m Model) standupScopeLabel() string {
@@ -305,77 +525,13 @@ func (m Model) standupSummaryLine() string {
 		m.standupWindowLabel(), report.Moved, report.InProgress, report.Blocked, report.Stale)
 }
 
-// standupLines renders every group and returns the line index of the
-// selected item so the caller can keep it in view.
-func (m Model) standupLines(width int) ([]string, int) {
-	var lines []string
-	selectedLine := 0
-	itemIndex := 0
-	for groupIndex, group := range m.standupReport.Groups {
-		if groupIndex > 0 {
-			lines = append(lines, "")
-		}
-		counts := fmt.Sprintf("%d moved, %d open", len(group.Moved), len(group.Open))
-		lines = append(lines, m.theme.PaneTitle.Render(truncate(group.Assignee, max(12, width-len(counts)-2)))+"  "+m.theme.Muted.Render(counts))
-		sections := []struct {
-			title string
-			items []standup.Item
-		}{
-			{title: "Moved", items: group.Moved},
-			{title: "Still open", items: group.Open},
-		}
-		for _, section := range sections {
-			if len(section.items) == 0 {
-				continue
-			}
-			lines = append(lines, m.theme.FieldLabel.Render("  "+section.title))
-			for _, item := range section.items {
-				selected := itemIndex == m.standupSelected
-				if selected {
-					selectedLine = len(lines)
-				}
-				lines = append(lines, m.standupItemLine(item, selected, width))
-				if item.Blocked {
-					lines = append(lines, m.theme.Error.Render(truncate("        Blocked: "+item.BlockedReason, width)))
-				}
-				for _, change := range standupChangeLines(item, 2, m.now().Location()) {
-					lines = append(lines, m.theme.Muted.Render(truncate("        "+change, width)))
-				}
-				itemIndex++
-			}
-		}
-	}
-	return lines, selectedLine
-}
-
-func (m Model) standupItemLine(item standup.Item, selected bool, width int) string {
-	cursor := "    "
-	style := m.theme.Text
-	if selected {
-		cursor = "  > "
-		style = m.theme.Selected
-	}
-	flags := standupFlags(item)
-	base := fmt.Sprintf("%s%-10s  %-14s  ", cursor, item.Issue.Key, truncate(item.Issue.Status, 14))
-	summaryWidth := max(8, width-len(base)-len(flags)-2)
-	line := base + truncate(item.Issue.Summary, summaryWidth)
-	if flags == "" {
-		return style.Render(truncate(line, width))
-	}
-	padding := strings.Repeat(" ", max(2, width-len([]rune(line))-len([]rune(flags))))
-	flagStyle := m.theme.Warning
-	if item.Blocked {
-		flagStyle = m.theme.Error
-	}
-	return style.Render(line) + padding + flagStyle.Render(flags)
-}
-
-// standupFlags is the compact plain-text flag column; text labels keep the
-// meaning readable in plain and monochrome terminals. The blocker detail goes
-// on its own line under the ticket so a long blocker list cannot push the row
-// past the panel edge.
+// standupFlags are the card's plain-text markers; text labels keep the
+// meaning readable in plain and monochrome terminals.
 func standupFlags(item standup.Item) string {
 	var flags []string
+	if item.Moved {
+		flags = append(flags, "MOVED")
+	}
 	if item.Blocked {
 		flags = append(flags, "BLOCKED")
 	}

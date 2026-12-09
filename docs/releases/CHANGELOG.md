@@ -4,7 +4,7 @@ All notable changes to this project should be recorded here.
 
 ## Unreleased
 
-- Added a Standup screen (`S`, `jira standup`) for the team's active sprint.
+- Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
 - Added `[keys] submit` to rebind the `ctrl+s` submit key.
 
 - Added a local AI provider selector so enabled draft/review workflows can run through either the

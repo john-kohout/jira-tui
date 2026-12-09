@@ -69,7 +69,7 @@ const standupPageOneJSON = `{
 			"key": "PROJ-1",
 			"fields": {
 				"summary": "Flagged and blocked",
-				"status": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}},
+				"status": {"id": "3", "name": "In Progress", "statusCategory": {"key": "indeterminate"}},
 				"assignee": {"displayName": "Ann Example"},
 				"issuetype": {"name": "Story"},
 				"updated": "2026-12-08T09:30:00.000-0500",
@@ -177,7 +177,7 @@ func TestSearchStandupIssuesExpandsChangelogAndFlags(t *testing.T) {
 		t.Fatalf("issues = %#v", issues)
 	}
 	first := issues[0]
-	if !first.Flagged || first.StatusCategory != "indeterminate" || first.Assignee != "Ann Example" {
+	if !first.Flagged || first.StatusID != "3" || first.StatusCategory != "indeterminate" || first.Assignee != "Ann Example" {
 		t.Fatalf("first issue = %#v", first)
 	}
 	if !reflect.DeepEqual(first.BlockedBy, []string{"PROJ-9"}) {
@@ -249,5 +249,35 @@ func TestTeamClauseJQL(t *testing.T) {
 		if got := TeamClauseJQL(test.field, test.team); got != test.want {
 			t.Fatalf("TeamClauseJQL(%q, %q) = %q, want %q", test.field, test.team, got, test.want)
 		}
+	}
+}
+
+func TestGetBoardColumnsKeepsBoardOrderAndMappedStatuses(t *testing.T) {
+	rest := &routedRESTConnector{routes: []restRoute{
+		{match: "rest/agile/1.0/board/100/configuration", body: `{"columnConfig": {"columns": [
+			{"name": "Backlog", "statuses": []},
+			{"name": "To Do", "statuses": [{"id": "1"}]},
+			{"name": "In Progress", "statuses": [{"id": "3"}, {"id": "4"}]},
+			{"name": "Review", "statuses": [{"id": "10002"}]},
+			{"name": "Done", "statuses": [{"id": "10003"}]}
+		]}}`},
+	}}
+	client := &Client{rest: rest}
+
+	columns, err := client.GetBoardColumns(context.Background(), 100)
+	if err != nil {
+		t.Fatalf("GetBoardColumns() error = %v", err)
+	}
+	want := []BoardColumn{
+		{Name: "To Do", StatusIDs: []string{"1"}},
+		{Name: "In Progress", StatusIDs: []string{"3", "4"}},
+		{Name: "Review", StatusIDs: []string{"10002"}},
+		{Name: "Done", StatusIDs: []string{"10003"}},
+	}
+	if !reflect.DeepEqual(columns, want) {
+		t.Fatalf("columns = %#v, want %#v (an empty Backlog column holds no tickets)", columns, want)
+	}
+	if _, err := client.GetBoardColumns(context.Background(), 0); err == nil {
+		t.Fatal("a missing board ID should fail without calling Jira")
 	}
 }

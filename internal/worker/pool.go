@@ -116,6 +116,7 @@ type JiraClient interface {
 	UpdateTimeTracking(ctx context.Context, key string, request jira.UpdateTimeTrackingRequest) error
 	UpdateAssignee(ctx context.Context, key string, assignee jira.User) error
 	SearchStandupIssues(ctx context.Context, jql string, since time.Time, maxResults int) ([]jira.StandupIssue, error)
+	GetBoardColumns(ctx context.Context, boardID int) ([]jira.BoardColumn, error)
 }
 
 type Request struct {

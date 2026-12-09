@@ -291,8 +291,10 @@ func tableBindings() []keyBinding {
 
 func standupBindings() []keyBinding {
 	return []keyBinding{
-		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Select a standup ticket.", Group: "Standup", Footer: true},
-		{Keys: []string{"g", "G", "home", "end"}, FooterKey: "g/G", Label: "first/last", Description: "Jump to the first or last standup ticket.", Group: "Standup"},
+		{Keys: []string{"n", "p"}, FooterKey: "n/p", Label: "person", Description: "Show the next or previous person.", Group: "Standup", Footer: true},
+		{Keys: []string{"h", "l", "left", "right"}, FooterKey: "h/l", Label: "column", Description: "Move between columns.", Group: "Standup"},
+		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Select a ticket in the column.", Group: "Standup", Footer: true},
+		{Keys: []string{"s"}, Label: "shuffle", Description: "Shuffle the order of people.", Group: "Standup", Footer: true},
 		{Keys: []string{"enter"}, Label: "open", Description: "Open the selected ticket detail.", Group: "Standup", Footer: true},
 		{Keys: []string{"r"}, Label: "refresh", Description: "Reload the standup from Jira.", Group: "Standup", Footer: true},
 		{Keys: []string{"esc"}, Label: "back", Description: "Return to the issue list.", Group: "Standup", Footer: true},

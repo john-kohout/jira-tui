@@ -38,8 +38,34 @@ func standupFixtureClient() *fakeIssueSearcher {
 				StatusCategory: "indeterminate",
 				Updated:        standupNow.Add(-26 * time.Hour),
 			},
+			{
+				Issue:          jira.Issue{Key: "PROJ-4", Summary: "Plan rollout", Status: "To Do", Assignee: "Bob Example"},
+				StatusCategory: "new",
+				Updated:        standupNow.Add(-5 * 24 * time.Hour),
+			},
+			{
+				Issue:          jira.Issue{Key: "PROJ-5", Summary: "Ship docs", Status: "Done", Assignee: "Bob Example"},
+				StatusCategory: "done",
+				Updated:        standupNow.Add(-5 * 24 * time.Hour),
+			},
 		},
 	}
+}
+
+func pressStandupText(t *testing.T, model Model, keys ...string) Model {
+	t.Helper()
+	for _, key := range keys {
+		model, _ = pressStandupKey(t, model, tea.Key{Text: key, Code: []rune(key)[0]})
+	}
+	return model
+}
+
+func reverseOrder(n int) []int {
+	perm := make([]int, n)
+	for index := range perm {
+		perm[index] = n - 1 - index
+	}
+	return perm
 }
 
 func newStandupTestModel(t *testing.T, client *fakeIssueSearcher, options ...Option) Model {
@@ -90,7 +116,7 @@ func openLoadedStandup(t *testing.T, model Model) Model {
 	return next
 }
 
-func TestStandupKeyLoadsTeamSprintGroupedByPerson(t *testing.T) {
+func TestStandupKeyShowsOnePersonLaneByColumn(t *testing.T) {
 	client := standupFixtureClient()
 	model := newStandupTestModel(t, client, WithDefaultTeam("customfield_10001", "10010", "Team Platform"))
 
@@ -99,30 +125,114 @@ func TestStandupKeyLoadsTeamSprintGroupedByPerson(t *testing.T) {
 	if len(client.standupJQLs) != 1 || client.standupJQLs[0] != "sprint = 300 AND cf[10001] = 10010 ORDER BY assignee ASC, updated DESC" {
 		t.Fatalf("standup JQL = %v", client.standupJQLs)
 	}
+	if got := strings.Join(next.standupOrder, ","); got != "Ann Example,Bob Example,Unassigned" {
+		t.Fatalf("lane order = %s", got)
+	}
 	view := next.render()
 	for _, want := range []string{
 		"Standup", "Sprint 42", "Team Platform",
 		"1 moved", "3 in progress", "1 blocked", "1 stale",
-		"Ann Example", "Moved", "Still open", "PROJ-1", "To Do → In Progress",
-		"PROJ-2", "BLOCKED", "Blocked: flagged", "STALE 4d",
-		"Unassigned", "PROJ-3",
-		"enter open", "r refresh", "esc back",
+		"Ann Example", "Bob Example", "Unassigned", "1/3",
+		"To Do (0)", "In Progress (2)", "Done (0)",
+		"> PROJ-2", "BLOCKED", "STALE 4d", "PROJ-1", "MOVED",
+		"Blocked: flagged",
+		"n/p person", "s shuffle", "enter open", "esc back",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("standup view missing %q:\n%s", want, view)
 		}
 	}
+	for _, other := range []string{"PROJ-3", "PROJ-4"} {
+		if strings.Contains(view, other) {
+			t.Fatalf("only the focused person's lane should show, found %s:\n%s", other, view)
+		}
+	}
 	if strings.Contains(view, "No team configured") || strings.Contains(view, "No board configured") {
 		t.Fatalf("configured team and board should not show fallback notices:\n%s", view)
 	}
-	if strings.Count(view, "STALE") != 1 {
-		t.Fatalf("PROJ-3 has been idle one weekday, below the 2-day default, and must not be flagged:\n%s", view)
-	}
-	if strings.Index(view, "Ann Example") > strings.Index(view, "Unassigned") {
-		t.Fatal("Unassigned should be listed after named people")
-	}
 	if activeKeyContext(next) != keyContextStandup {
 		t.Fatalf("key context = %q", activeKeyContext(next))
+	}
+}
+
+func TestStandupWalksPeopleAndColumns(t *testing.T) {
+	next := openLoadedStandup(t, newStandupTestModel(t, standupFixtureClient()))
+
+	next = pressStandupText(t, next, "n")
+	view := next.render()
+	if next.standupFocusedName() != "Bob Example" || !strings.Contains(view, "2/3") || !strings.Contains(view, "> PROJ-4") {
+		t.Fatalf("n should focus Bob on his first card:\n%s", view)
+	}
+	next = pressStandupText(t, next, "l")
+	if view := next.render(); !strings.Contains(view, "> PROJ-5") || !strings.Contains(view, "Done (1)") {
+		t.Fatalf("l should skip the empty In Progress column to Done:\n%s", view)
+	}
+	next = pressStandupText(t, next, "h")
+	if item, _ := next.standupSelectedItem(); item.Issue.Key != "PROJ-4" {
+		t.Fatalf("h should return to To Do, selected %s", item.Issue.Key)
+	}
+
+	next = pressStandupText(t, next, "n", "n")
+	if next.standupFocusedName() != "Unassigned" || !strings.Contains(next.render(), "> PROJ-3") {
+		t.Fatalf("n past the last person should stay on Unassigned, focused %q", next.standupFocusedName())
+	}
+	next = pressStandupText(t, next, "p", "p", "p")
+	if next.standupFocusedName() != "Ann Example" {
+		t.Fatalf("p should walk back to the first person, focused %q", next.standupFocusedName())
+	}
+	next = pressStandupText(t, next, "j")
+	if item, _ := next.standupSelectedItem(); item.Issue.Key != "PROJ-1" {
+		t.Fatalf("j should select the next card in the column, selected %s", item.Issue.Key)
+	}
+}
+
+func TestStandupShuffleKeepsOrderForTheSession(t *testing.T) {
+	next := openLoadedStandup(t, newStandupTestModel(t, standupFixtureClient()))
+	next.standupPerm = reverseOrder
+
+	next = pressStandupText(t, next, "n", "s")
+	if got := strings.Join(next.standupOrder, ","); got != "Bob Example,Ann Example,Unassigned" {
+		t.Fatalf("shuffled order = %s, want people reordered with Unassigned last", got)
+	}
+	if next.standupLane != 0 || next.standupFocusedName() != "Bob Example" {
+		t.Fatalf("shuffle should focus the first person, focused %q", next.standupFocusedName())
+	}
+
+	// A refresh and a reopen keep the shuffled order.
+	next, cmd := pressStandupKey(t, next, tea.Key{Text: "r", Code: 'r'})
+	cmd()
+	updated, _ := next.Update(next.waitForWorkerResult()())
+	next = updated.(Model)
+	next = pressStandupText(t, next, "n")
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "esc", Code: tea.KeyEsc})
+	next = openLoadedStandup(t, next)
+	if got := strings.Join(next.standupOrder, ","); got != "Bob Example,Ann Example,Unassigned" {
+		t.Fatalf("order after refresh and reopen = %s", got)
+	}
+	if next.standupFocusedName() != "Ann Example" {
+		t.Fatalf("focus should stay on the same person across a reload, focused %q", next.standupFocusedName())
+	}
+}
+
+func TestStandupUsesBoardColumns(t *testing.T) {
+	client := standupFixtureClient()
+	client.boardColumns = []jira.BoardColumn{
+		{Name: "To Do", StatusIDs: []string{"1"}},
+		{Name: "In Progress", StatusIDs: []string{"3"}},
+		{Name: "Review", StatusIDs: []string{"10002"}},
+		{Name: "Done", StatusIDs: []string{"10003"}},
+	}
+	client.standupIssues[0].StatusID = "10002"
+	client.standupIssues[0].Status = "In Review"
+	client.standupIssues[1].StatusID = "3"
+
+	next := openLoadedStandup(t, newStandupTestModel(t, client))
+
+	view := next.render()
+	for _, want := range []string{"To Do (0)", "In Progress (1)", "Review (1)", "Done (0)"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("board columns missing %q:\n%s", want, view)
+		}
 	}
 }
 
@@ -165,14 +275,10 @@ func TestStandupEnterOpensDetailAndEscReturnsToStandup(t *testing.T) {
 	model := newStandupTestModel(t, standupFixtureClient())
 	next := openLoadedStandup(t, model)
 
-	// Items run PROJ-1 (moved), PROJ-2 (open), PROJ-3 (unassigned, open).
-	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
-	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
-	if next.standupSelected != 2 {
-		t.Fatalf("selected = %d", next.standupSelected)
-	}
+	// Lanes run Ann, Bob, Unassigned; PROJ-3 is the only unassigned ticket.
+	next = pressStandupText(t, next, "n", "n")
 	if !strings.Contains(next.render(), "> PROJ-3") {
-		t.Fatal("selected standup row should show the cursor")
+		t.Fatal("selected card should show the cursor")
 	}
 
 	next, cmd := pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
@@ -190,20 +296,21 @@ func TestStandupEnterOpensDetailAndEscReturnsToStandup(t *testing.T) {
 	if len(next.issues) != 1 || next.selected != 0 {
 		t.Fatalf("issue list should be restored: issues=%#v selected=%d", next.issues, next.selected)
 	}
-	if next.standupSelected != 2 {
-		t.Fatalf("standup selection should be kept, got %d", next.standupSelected)
+	if next.standupFocusedName() != "Unassigned" {
+		t.Fatalf("standup focus should be kept, got %q", next.standupFocusedName())
 	}
 
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "esc", Code: tea.KeyEsc})
 	if next.standupOpen {
 		t.Fatal("esc on standup should return to the issue list")
 	}
-	if view := next.render(); strings.Contains(view, "Still open") {
+	if view := next.render(); strings.Contains(view, "n/p person") {
 		t.Fatalf("issue list should render after leaving standup:\n%s", view)
 	}
 
 	// Opening a ticket already in the issue list does not duplicate it.
 	next = openLoadedStandup(t, next)
+	next = pressStandupText(t, next, "p", "p", "j")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
 	if next.detailRequestKey != "PROJ-1" || len(next.issues) != 1 {
 		t.Fatalf("detail key = %q issues = %#v", next.detailRequestKey, next.issues)
@@ -235,8 +342,7 @@ func TestIssueListHelpAdvertisesStandupKey(t *testing.T) {
 func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 	model := newStandupTestModel(t, standupFixtureClient())
 	next := openLoadedStandup(t, model)
-	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
-	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
+	next = pressStandupText(t, next, "n", "n")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
 	if next.detailRequestKey != "PROJ-3" {
 		t.Fatalf("detail key = %q", next.detailRequestKey)
@@ -275,8 +381,7 @@ func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 func TestStandupVisitEndsWhenTicketIsCreatedFromDetail(t *testing.T) {
 	model := newStandupTestModel(t, standupFixtureClient())
 	next := openLoadedStandup(t, model)
-	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
-	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
+	next = pressStandupText(t, next, "n", "n")
 	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
 	if next.detailRequestKey != "PROJ-3" {
 		t.Fatalf("detail key = %q", next.detailRequestKey)
