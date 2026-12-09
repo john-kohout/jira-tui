@@ -66,11 +66,13 @@ active Jira query or saved view.
 The ticket header's Sprint and Team fields (Team only when `queries.default_team_field_id` is set)
 are focusable like Status, Priority, and Assignee; `enter` opens the sprint picker or the team
 option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
-the ticket from its sprint, and starts on the ticket's current sprint.
+the ticket from its sprint. It starts on the ticket's current sprint; when that sprint is unknown
+or not listed, no row is selected and `enter` asks you to choose one. `enter` also waits until
+sprints finish loading.
 
-Ticket Actions includes Sprint, which lists the active sprint first and future sprints below it. It
-also includes Fix Version, Affects Version, Due Date, Parent, and Estimates when Jira edit metadata
-exposes those fields for the selected issue.
+Ticket Actions includes Sprint, which opens the same sprint picker. It also includes Fix Version,
+Affects Version, Due Date, Parent, and Estimates when Jira edit metadata exposes those fields for
+the selected issue.
 
 The Ticket Dashboard section is a cockpit-style hub for the daily ticket loop: ticket ownership and
 latest comment signal, Start Work, Claude planning/review when enabled, comments, worklogs,

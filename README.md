@@ -23,8 +23,8 @@ data loads.
   its team; both can be edited from the header like status, priority, and assignee.
 - **Real Jira edits:** create tickets and subtasks, edit summary/priority/assignee/labels/components,
   apply status transitions with required fields, add/edit comments, create/remove issue links,
-  add tickets to active/future sprints, and add/edit/delete worklogs through worker-backed Jira
-  requests.
+  move tickets to active/future sprints or the backlog, and add/edit/delete worklogs through
+  worker-backed Jira requests.
 - **Ticket-to-branch start flow:** run `jira start ABC-123` or use Ticket Actions -> Start Work to
   choose a repo, optionally review a Claude Branch Plan, edit the branch name, and explicitly
   confirm branch, assignee, status, and comment updates.
