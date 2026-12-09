@@ -190,13 +190,19 @@ func (m *Model) resumeStandup() {
 	if !m.standupResume {
 		return
 	}
-	m.standupResume = false
+	m.endStandupVisit()
 	m.standupOpen = true
+	m.selected = clamp(m.standupResumeSelected, 0, max(0, len(m.issues)-1))
+}
+
+// endStandupVisit drops the ticket appended for a standup visit and forgets
+// the visit, without reopening the standup screen.
+func (m *Model) endStandupVisit() {
+	m.standupResume = false
 	if index := issueIndexByKey(m.issues, m.standupAppendedKey); m.standupAppendedKey != "" && index >= 0 {
 		m.issues = append(m.issues[:index:index], m.issues[index+1:]...)
 	}
 	m.standupAppendedKey = ""
-	m.selected = clamp(m.standupResumeSelected, 0, max(0, len(m.issues)-1))
 }
 
 func (m Model) renderStandup(layout browserLayout) string {

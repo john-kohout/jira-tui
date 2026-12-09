@@ -371,3 +371,63 @@ func TestLoadReportsMissingActiveSprint(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func withRankChange(issue jira.StandupIssue, when time.Time) jira.StandupIssue {
+	issue.History = append(issue.History, jira.ChangeHistory{
+		Author:  "A Developer",
+		Created: when,
+		Items:   []jira.ChangeItem{{Field: "Rank", To: "Ranked higher"}},
+	})
+	if when.After(issue.Updated) {
+		issue.Updated = when
+	}
+	return issue
+}
+
+func TestBuildRankOnlyReorderIsNotMovement(t *testing.T) {
+	now := at(8, 10, 0) // Tuesday
+	started := withStatusChange(inProgress("PROJ-1", "Ann", at(1, 9, 0)), at(2, 9, 0), "To Do", "In Progress")
+	reordered := withRankChange(started, at(8, 9, 0))
+
+	report := Build([]jira.StandupIssue{reordered}, Options{Now: now})
+
+	group := findGroup(t, report, "Ann")
+	if len(group.Moved) != 0 || report.Moved != 0 {
+		t.Fatalf("a Rank-only reorder is board housekeeping, not movement: moved = %v", itemKeys(group.Moved))
+	}
+	if got := itemKeys(group.Open); !reflect.DeepEqual(got, []string{"PROJ-1"}) {
+		t.Fatalf("open = %v", got)
+	}
+}
+
+func TestBuildRankOnlyReorderKeepsStaleClock(t *testing.T) {
+	now := at(8, 10, 0) // Tuesday
+	started := withStatusChange(inProgress("PROJ-1", "Ann", at(1, 9, 0)), at(3, 10, 0), "To Do", "In Progress")
+	reordered := withRankChange(started, at(8, 9, 0))
+
+	report := Build([]jira.StandupIssue{reordered}, Options{Now: now})
+
+	item := findGroup(t, report, "Ann").Open[0]
+	if !item.Stale || item.IdleDays != 3 {
+		t.Fatalf("Thursday 10:00 to Tuesday 10:00 is three weekdays idle despite the reorder: %#v", item)
+	}
+	if report.Stale != 1 {
+		t.Fatalf("stale count = %d", report.Stale)
+	}
+}
+
+func TestBuildSprintChangeCountsAsMovement(t *testing.T) {
+	now := at(8, 10, 0)
+	issue := inProgress("PROJ-1", "Ann", at(8, 9, 0))
+	issue.History = []jira.ChangeHistory{{
+		Created: at(8, 9, 0),
+		Items:   []jira.ChangeItem{{Field: "Sprint", From: "Sprint 1", To: "Sprint 2"}, {Field: "Rank", To: "Ranked higher"}},
+	}}
+
+	report := Build([]jira.StandupIssue{issue}, Options{Now: now})
+
+	changes := findGroup(t, report, "Ann").Moved[0].Changes
+	if len(changes) != 1 || changes[0].Text != "updated Sprint" {
+		t.Fatalf("changes = %#v", changes)
+	}
+}

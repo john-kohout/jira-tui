@@ -271,3 +271,62 @@ func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 		t.Fatalf("issue list after esc = %v, want the refreshed list without PROJ-3", keys)
 	}
 }
+
+func TestStandupVisitEndsWhenTicketIsCreatedFromDetail(t *testing.T) {
+	model := newStandupTestModel(t, standupFixtureClient())
+	next := openLoadedStandup(t, model)
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "j", Code: 'j'})
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
+	if next.detailRequestKey != "PROJ-3" {
+		t.Fatalf("detail key = %q", next.detailRequestKey)
+	}
+
+	// A follow-up ticket created from the standup-opened detail.
+	next.createOpen = true
+	next.createSubmitting = true
+	next.activeCreateIssueReqID = 77
+	updated, _ := next.Update(workerResultMsg{result: worker.Result{
+		ID:          77,
+		Kind:        worker.KindCreateIssue,
+		CreateIssue: &worker.CreateIssueResult{Issue: jira.Issue{Key: "PROJ-10", Summary: "Follow-up"}},
+	}})
+	next = updated.(Model)
+
+	issueKeys := func(m Model) string {
+		keys := make([]string, 0, len(m.issues))
+		for _, issue := range m.issues {
+			keys = append(keys, issue.Key)
+		}
+		return strings.Join(keys, ",")
+	}
+	if next.mode != modeTable || next.standupOpen {
+		t.Fatalf("create should land on the issue list: mode=%v standupOpen=%v", next.mode, next.standupOpen)
+	}
+	if got := issueKeys(next); got != "PROJ-10,PROJ-1" {
+		t.Fatalf("issue list after create = %v, want the new ticket without the standup visit's PROJ-3", got)
+	}
+
+	next.activeRequestID = 99
+	updated, _ = next.Update(workerResultMsg{result: worker.Result{
+		ID:   99,
+		Kind: worker.KindSearchIssues,
+		SearchIssues: &worker.SearchIssuesResult{
+			Issues:   []jira.Issue{{Key: "PROJ-1", Summary: "Wire up login"}, {Key: "PROJ-10", Summary: "Follow-up"}},
+			SyncedAt: standupNow,
+		},
+	}})
+	next = updated.(Model)
+	if got := issueKeys(next); strings.Contains(got, "PROJ-3") {
+		t.Fatalf("refresh re-added the finished standup visit's ticket: %v", got)
+	}
+
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "enter", Code: tea.KeyEnter})
+	if next.mode != modeDetail {
+		t.Fatalf("enter should open a ticket detail, mode=%v", next.mode)
+	}
+	next, _ = pressStandupKey(t, next, tea.Key{Text: "esc", Code: tea.KeyEsc})
+	if next.standupOpen || next.mode != modeTable {
+		t.Fatalf("esc from an unrelated detail should return to the issue list: standupOpen=%v mode=%v", next.standupOpen, next.mode)
+	}
+}

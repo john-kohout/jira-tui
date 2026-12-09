@@ -18,7 +18,7 @@ const (
 	// DefaultWindow is how far back "moved" looks, counted in weekday time.
 	DefaultWindow = 24 * time.Hour
 	// DefaultStaleDays is how many weekdays an in-progress ticket may sit
-	// without a Jira update before it is flagged stale.
+	// without a non-Rank change before it is flagged stale.
 	DefaultStaleDays = 2
 	// DefaultMaxResults bounds one standup load.
 	DefaultMaxResults = 200
@@ -172,8 +172,8 @@ func (r Report) Items() []Item {
 }
 
 // Build groups tickets by assignee and flags movement, blockers, and stale
-// work. A ticket "moved" when it has changelog entries, or a Jira update,
-// inside the window. Open tickets are the ones still in progress, plus any
+// work. A ticket "moved" when it has non-Rank changelog entries, or a Jira
+// update not explained by a Rank change, inside the window. Open tickets are the ones still in progress, plus any
 // unfinished ticket that is blocked; finished or not-started tickets that did
 // not move are left out.
 func Build(issues []jira.StandupIssue, opts Options) Report {
@@ -242,17 +242,29 @@ func buildItem(issue jira.StandupIssue, windowStart time.Time, now time.Time, st
 		Issue:      issue,
 		InProgress: strings.EqualFold(issue.StatusCategory, "indeterminate"),
 	}
+	var lastActivity, lastRank time.Time
 	for _, history := range issue.History {
-		if history.Created.Before(windowStart) || history.Created.After(now) {
+		if history.Created.After(now) {
 			continue
 		}
-		if text := changeText(history.Items); text != "" {
+		text := changeText(history.Items)
+		if text == "" {
+			if rankOnly(history.Items) && history.Created.After(lastRank) {
+				lastRank = history.Created
+			}
+			continue
+		}
+		if history.Created.After(lastActivity) {
+			lastActivity = history.Created
+		}
+		if !history.Created.Before(windowStart) {
 			item.Changes = append(item.Changes, Change{At: history.Created, Author: history.Author, Text: text})
 		}
 	}
 	sort.SliceStable(item.Changes, func(i, j int) bool { return item.Changes[i].At.After(item.Changes[j].At) })
 	updatedInWindow := !issue.Updated.IsZero() && !issue.Updated.Before(windowStart)
-	if len(item.Changes) == 0 && updatedInWindow {
+	updatedByRank := !lastRank.IsZero() && !issue.Updated.After(lastRank.Add(time.Second))
+	if len(item.Changes) == 0 && updatedInWindow && !updatedByRank {
 		item.Changes = []Change{{At: issue.Updated, Text: "updated (comment or other activity)"}}
 	}
 	item.Moved = len(item.Changes) > 0
@@ -267,8 +279,11 @@ func buildItem(issue jira.StandupIssue, windowStart time.Time, now time.Time, st
 	item.Blocked = len(reasons) > 0
 	item.BlockedReason = strings.Join(reasons, "; ")
 
-	if !issue.Updated.IsZero() {
-		idle := BusinessDuration(issue.Updated, now)
+	if lastActivity.IsZero() {
+		lastActivity = issue.Updated
+	}
+	if !lastActivity.IsZero() {
+		idle := BusinessDuration(lastActivity, now)
 		item.IdleDays = int(idle / (24 * time.Hour))
 		item.Stale = item.InProgress && idle >= staleAfter
 	}
@@ -277,14 +292,14 @@ func buildItem(issue jira.StandupIssue, windowStart time.Time, now time.Time, st
 
 // changeText summarizes one changelog entry: status moves are spelled out,
 // other fields are listed by name so long values such as descriptions do not
-// flood the screen.
+// flood the screen. Rank changes are board reordering, not movement.
 func changeText(items []jira.ChangeItem) string {
 	var status string
 	var fields []string
 	seen := map[string]bool{}
 	for _, item := range items {
 		field := strings.TrimSpace(item.Field)
-		if field == "" {
+		if field == "" || isRank(field) {
 			continue
 		}
 		if strings.EqualFold(field, "status") {
@@ -306,6 +321,19 @@ func changeText(items []jira.ChangeItem) string {
 		parts = append(parts, "updated "+strings.Join(fields, ", "))
 	}
 	return strings.Join(parts, "; ")
+}
+
+func isRank(field string) bool {
+	return strings.EqualFold(strings.TrimSpace(field), "rank")
+}
+
+func rankOnly(items []jira.ChangeItem) bool {
+	for _, item := range items {
+		if !isRank(item.Field) {
+			return false
+		}
+	}
+	return len(items) > 0
 }
 
 func valueOrNone(value string) string {
