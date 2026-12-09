@@ -3,6 +3,7 @@ package configui
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -592,5 +593,66 @@ func TestQueriesSectionEditsDefaultTeam(t *testing.T) {
 	}
 	if next.DefaultTeamFieldID != "customfield_2" || next.DefaultTeamID != "" || next.DefaultTeamName != "" {
 		t.Fatalf("edited = %q/%q/%q", next.DefaultTeamFieldID, next.DefaultTeamID, next.DefaultTeamName)
+	}
+}
+
+func savedViewsTestConfig(views []config.IssueView, active string) config.Config {
+	cfg := config.Defaults()
+	cfg.ActiveProfile = "work"
+	cfg.BaseURL = "https://example.atlassian.net"
+	cfg.Email = "person@example.com"
+	cfg.APIToken = "secret"
+	cfg.DefaultProject = "ABC"
+	cfg.DefaultJQL = config.DefaultJQLForProject("ABC")
+	cfg.Views = views
+	cfg.ActiveView = active
+	return cfg
+}
+
+func TestConfigEditorSaveKeepsEditedSavedViews(t *testing.T) {
+	views := []config.IssueView{
+		{Name: "Mine", JQL: "assignee = currentUser() ORDER BY updated DESC"},
+		{Name: "Current Sprint", JQL: "project = ABC AND sprint in openSprints() AND assignee = currentUser()"},
+		{Name: "Epics", JQL: "issuetype = Epic", IncludeChildren: true},
+	}
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Epics"), nil)
+	setFieldForTest(&model, "Default Team Field ID", "customfield_10001")
+	setFieldForTest(&model, "Default Team ID", "17")
+	setFieldForTest(&model, "Default Project", "XYZ")
+
+	cfg, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if !reflect.DeepEqual(cfg.Views, views) || cfg.ActiveView != "Epics" {
+		t.Fatalf("saved views = %#v active = %q, want the opened views unchanged", cfg.Views, cfg.ActiveView)
+	}
+}
+
+func TestConfigEditorSaveKeepsUneditedBuiltInsWhenProjectIsUnchanged(t *testing.T) {
+	views := config.DefaultViews("ABC")
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Watching"), nil)
+	setFieldForTest(&model, "Default Team Field ID", "customfield_10001")
+	setFieldForTest(&model, "Default Team ID", "17")
+
+	cfg, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if !reflect.DeepEqual(cfg.Views, views) || cfg.ActiveView != "Watching" {
+		t.Fatalf("saving settings must not rewrite saved views silently: %#v", cfg.Views)
+	}
+}
+
+func TestConfigEditorRegeneratesUneditedBuiltInsForANewProject(t *testing.T) {
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(config.DefaultViews("ABC"), "Assigned"), nil)
+	setFieldForTest(&model, "Default Project", "XYZ")
+
+	cfg, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if !reflect.DeepEqual(cfg.Views, config.DefaultViews("XYZ")) || cfg.ActiveView != "Assigned" {
+		t.Fatalf("views = %#v active = %q, want the XYZ built-ins", cfg.Views, cfg.ActiveView)
 	}
 }

@@ -508,6 +508,9 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   those views to the board/team form, adding My Team when a team is set. The header shows
   `view update`; `u` in the Views tab writes the update and `x` declines it for the session. Edited
   views are never changed, and nothing is written without the confirmation.
+- Saving from the config editor keeps the saved views it was opened with. It generates built-in
+  views only when there are none, or when the default project changed and every saved view is
+  still an unedited built-in for the old project.
 - Fetches read-only issue details for the selected issue through the worker pool, caches details by
   issue key, and ignores stale detail responses when selection changes. Issue detail uses
   short-lived TTL freshness tracking via `github.com/jellydator/ttlcache/v3`: fresh cached detail

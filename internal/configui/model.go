@@ -39,6 +39,12 @@ type Model struct {
 	testing     bool
 	testStatus  string
 	testDetails string
+
+	// The saved views and scope the editor was opened with. The editor has
+	// no view fields, so saving keeps these views as they are.
+	views      []config.IssueView
+	activeView string
+	viewScope  config.ViewScope
 }
 
 type field struct {
@@ -159,8 +165,11 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionNotifications, label: "Max Items", value: strconv.Itoa(cfg.Notifications.MaxItems)},
 			{section: sectionKeys, label: "Submit Key", value: cfg.Keys.Submit, help: "Key that submits forms and dialogs. Default ctrl+s."},
 		},
-		problems: problems,
-		theme:    ui.NewTheme(cfg.Theme),
+		problems:   problems,
+		theme:      ui.NewTheme(cfg.Theme),
+		views:      append([]config.IssueView(nil), cfg.Views...),
+		activeView: cfg.ActiveView,
+		viewScope:  config.ViewScopeFromConfig(cfg),
 	}
 }
 
@@ -932,11 +941,33 @@ func (m Model) configFromFields() (config.Config, error) {
 	if cfg.DefaultJQL == "" || cfg.DefaultJQL == config.Defaults().DefaultJQL {
 		cfg.DefaultJQL = config.DefaultJQLForProject(cfg.DefaultProject)
 	}
-	cfg.Views = config.BuiltInViews(config.ViewScopeFromConfig(cfg))
-	if len(cfg.Views) > 0 {
-		cfg.ActiveView = cfg.Views[0].Name
-	}
+	cfg.Views, cfg.ActiveView = m.viewsForSave(cfg)
 	return cfg, config.Validate(cfg)
+}
+
+// viewsForSave keeps the saved views the editor was opened with. Views are
+// generated only when there are none, or when the default project changed
+// and every view is still an unedited built-in for the old project, so no
+// user-written view is ever lost.
+func (m Model) viewsForSave(cfg config.Config) ([]config.IssueView, string) {
+	projectChanged := !strings.EqualFold(strings.TrimSpace(cfg.DefaultProject), strings.TrimSpace(m.viewScope.Project))
+	if len(m.views) > 0 && !(projectChanged && m.allViewsAreBuiltIn()) {
+		return append([]config.IssueView(nil), m.views...), m.activeView
+	}
+	views := config.BuiltInViews(config.ViewScopeFromConfig(cfg))
+	if len(views) == 0 {
+		return nil, ""
+	}
+	return views, views[0].Name
+}
+
+func (m Model) allViewsAreBuiltIn() bool {
+	for _, view := range m.views {
+		if !config.MatchesBuiltInView(view, m.viewScope) {
+			return false
+		}
+	}
+	return true
 }
 
 func (m Model) itemsForSection() []field {
