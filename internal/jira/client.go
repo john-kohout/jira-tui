@@ -624,8 +624,8 @@ func (c *Client) MoveIssuesToSprint(ctx context.Context, sprintID int, issueKeys
 	}
 	endpoint := fmt.Sprintf("rest/agile/1.0/sprint/%d/issue", sprintID)
 	payload := map[string][]string{"issues": keys}
-	if _, err := c.restCallWithRetry(ctx, http.MethodPost, endpoint, "", payload, nil); err != nil {
-		return fmt.Errorf("move jira issues to sprint %d: %w", sprintID, err)
+	if resp, err := c.restCallWithRetry(ctx, http.MethodPost, endpoint, "", payload, nil); err != nil {
+		return agileError(fmt.Sprintf("move jira issues to sprint %d", sprintID), resp, err)
 	}
 	return nil
 }

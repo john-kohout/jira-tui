@@ -663,3 +663,60 @@ func TestSprintActionsRequireDefaultBoard(t *testing.T) {
 		t.Fatalf("notice = %q", next.detailNotice)
 	}
 }
+
+func runCmdMsgs(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		var msgs []tea.Msg
+		for _, c := range batch {
+			msgs = append(msgs, runCmdMsgs(c)...)
+		}
+		return msgs
+	}
+	return []tea.Msg{msg}
+}
+
+func TestPlanningRefreshReloadsSprintGoalEditedInJira(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	model := newPlanningModel(t, searcher, 0)
+	jiraSprints := planningFixtureSprints()
+	jiraSprints[1].Goal = "Ship importer v2"
+	searcher.sprintPage = jira.SprintPage{Sprints: jiraSprints, IsLast: true}
+
+	next, cmd := pressKey(t, model, "r")
+	submitted := 0
+	for _, msg := range runCmdMsgs(cmd) {
+		if _, ok := msg.(workSubmittedMsg); ok {
+			submitted++
+		}
+	}
+	deadline := time.After(2 * time.Second)
+	for submitted > 0 {
+		select {
+		case result := <-next.workers.Results():
+			updated, _ := next.Update(workerResultMsg{result: result})
+			next = updated.(Model)
+			submitted--
+		case <-deadline:
+			t.Fatal("timed out waiting for refresh results")
+		}
+	}
+	if searcher.sprintBoardID != 100 {
+		t.Fatalf("r should reload board 100 sprints; got board %d", searcher.sprintBoardID)
+	}
+
+	next, _ = pressKey(t, next, "S")
+	next, _ = pressKey(t, next, "j")
+	next, _ = pressKey(t, next, "j")
+	next, _ = pressKey(t, next, "enter")
+	if next.sprintActionKind != worker.SprintActionGoal || next.sprintActionStage != sprintActionStageForm {
+		t.Fatalf("expected goal form; kind=%q stage=%v", next.sprintActionKind, next.sprintActionStage)
+	}
+	if got := next.sprintActionInputValue(0); got != "Ship importer v2" {
+		t.Fatalf("goal input = %q, want the goal Jira holds now", got)
+	}
+}

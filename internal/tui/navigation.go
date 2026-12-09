@@ -47,12 +47,17 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 		m.refreshing = true
 	}
 	cmds := []tea.Cmd{m.submitIssueSearch(m.activeRequestID, priority)}
-	if next, planningCmd := m.startPlanningMetadataLoad(); planningCmd != nil {
+	next, planningCmd := m.startPlanningMetadataLoad()
+	if planningCmd != nil {
 		m = next
 		cmds = append(cmds, planningCmd)
 	}
 	if m.issueLayout == issueLayoutPlanning {
-		if next, planCmd := m.startSprintPlanLoad(true); planCmd != nil {
+		if planningCmd == nil && !m.planningSprintsLoading {
+			next, planCmd := m.refreshPlanningAfterSprintWrite()
+			m = next
+			cmds = append(cmds, planCmd)
+		} else if next, planCmd := m.startSprintPlanLoad(true); planCmd != nil {
 			m = next
 			cmds = append(cmds, planCmd)
 		}

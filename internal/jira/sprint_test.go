@@ -347,6 +347,21 @@ func TestSprintWriteSurfacesPermissionDenied(t *testing.T) {
 	}
 }
 
+func TestMoveIssuesToSprintSurfacesPermissionDenied(t *testing.T) {
+	fake, client := newFakeAgileServer(t)
+	fake.handle(http.MethodPost, "/rest/agile/1.0/sprint/301/issue", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"errorMessages": []string{"You do not have permission to manage sprints."}})
+	})
+
+	err := client.MoveIssuesToSprint(context.Background(), 301, []string{"PROJ-1"})
+	if !errors.Is(err, ErrSprintPermission) {
+		t.Fatalf("err = %v, want ErrSprintPermission", err)
+	}
+	if !strings.Contains(err.Error(), "HTTP 403") {
+		t.Fatalf("err = %q missing HTTP 403", err.Error())
+	}
+}
+
 func TestSprintWriteSurfacesJiraValidationMessage(t *testing.T) {
 	fake, client := newFakeAgileServer(t)
 	fake.handle(http.MethodPost, "/rest/agile/1.0/sprint/300", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
