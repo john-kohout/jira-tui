@@ -391,3 +391,37 @@ func TestBacklogActiveFilterHidesDoneCategoryStatuses(t *testing.T) {
 		t.Fatalf("active sprint count = %q, want Deployed and Closed hidden", got)
 	}
 }
+
+func TestBacklogLayoutLeavesEpicsOut(t *testing.T) {
+	model := newBacklogTestModel(t)
+	model.issues = append(model.issues, jira.Issue{
+		Key: "SERV-17000", Summary: "BB advisor critical path", Status: "Done", StatusDone: true,
+		IssueType: "Epic", HierarchyLevel: 1, Assignee: "Epic Owner", Labels: []string{"roadmap"}, StoryPoints: points(40),
+	})
+	epic := len(model.issues) - 1
+
+	sections := model.backlogSections()
+	for _, section := range sections {
+		if containsIndex(section.issues, epic) {
+			t.Fatalf("epic listed in section %q", section.key)
+		}
+	}
+	backlog := sections[len(sections)-1]
+	if got := model.backlogSectionCount(backlog); got != "2 issues" {
+		t.Fatalf("backlog count = %q, want the two non-epic backlog issues", got)
+	}
+	if _, ok := model.backlogSectionPoints(backlog); ok {
+		t.Fatal("the epic's 40 points must not count toward the Backlog section")
+	}
+	for _, kind := range []backlogFilterKind{backlogFilterAssignee, backlogFilterLabel} {
+		for _, option := range model.backlogFilterOptions(kind) {
+			if option == "Epic Owner" || option == "roadmap" {
+				t.Fatalf("filter options offer the epic's %q", option)
+			}
+		}
+	}
+	rendered := model.renderIssueWorkspace(model.browserLayout(model.width))
+	if strings.Contains(rendered, "SERV-17000") {
+		t.Fatal("rendered Backlog layout lists the epic")
+	}
+}

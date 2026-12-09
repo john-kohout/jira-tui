@@ -156,6 +156,9 @@ func buildBacklogSections(issues []jira.Issue, keep func(jira.Issue) bool) []bac
 		parents[issue.Key] = issue
 	}
 	for index, issue := range issues {
+		if !backlogListsIssue(issue) {
+			continue
+		}
 		visible := keep == nil || keep(issue)
 		// Subtasks built from a parent's subtask list carry no sprint data, and
 		// Jira lists them with their parent anyway.
@@ -192,6 +195,13 @@ func buildBacklogSections(issues []jira.Issue, keep func(jira.Issue) bool) []bac
 		return sprintBefore(sprints[left].sprint, sprints[right].sprint)
 	})
 	return append(sprints, backlog)
+}
+
+// backlogListsIssue leaves out epics and higher levels: Jira's backlog never
+// lists them as rows, and the worker adds a loaded story's epic even when the
+// view JQL does not match it.
+func backlogListsIssue(issue jira.Issue) bool {
+	return issue.HierarchyLevel < 1
 }
 
 func (m Model) backlogIssueVisible(issue jira.Issue) bool {
@@ -561,6 +571,9 @@ func (m Model) backlogFilterOptions(kind backlogFilterKind) []string {
 	}
 	hasUnassigned := false
 	for _, issue := range m.issues {
+		if !backlogListsIssue(issue) {
+			continue
+		}
 		if kind == backlogFilterLabel {
 			for _, label := range issue.Labels {
 				add(label)
