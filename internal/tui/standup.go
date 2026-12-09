@@ -35,7 +35,8 @@ type standupState struct {
 }
 
 // WithStandupStaleDays sets how many weekdays an in-progress ticket can go
-// without a Jira update before the standup screen flags it stale.
+// without activity other than a Rank reorder before the standup screen
+// flags it stale.
 func WithStandupStaleDays(days int) Option {
 	return func(m *Model) {
 		if days > 0 {

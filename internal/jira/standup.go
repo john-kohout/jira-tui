@@ -92,8 +92,8 @@ func TeamClauseJQL(fieldID string, teamID string) string {
 // SearchStandupIssues runs one paged JQL search with the changelog expanded
 // so a whole sprint's recent movement arrives in a few requests instead of one
 // request per ticket. Only tickets whose embedded changelog was truncated and
-// that were updated since `since` get a follow-up request for their newest
-// changelog page.
+// that were updated since `since` or are in progress get a follow-up request
+// for their newest changelog page.
 func (c *Client) SearchStandupIssues(ctx context.Context, jql string, since time.Time, maxResults int) ([]StandupIssue, error) {
 	jql = strings.TrimSpace(jql)
 	if jql == "" {
@@ -135,7 +135,8 @@ func (c *Client) SearchStandupIssues(ctx context.Context, jql string, since time
 		for index := range response.Issues {
 			raw := response.Issues[index]
 			issue := c.parseStandupIssue(&raw.IssueScheme, raw.RawFields, flaggedFieldID)
-			if changelogTruncated(raw.Changelog) && !issue.Updated.Before(since) {
+			inProgress := strings.EqualFold(issue.StatusCategory, "indeterminate")
+			if changelogTruncated(raw.Changelog) && (inProgress || !issue.Updated.Before(since)) {
 				history, err := c.changelogTail(ctx, issue.Key)
 				if err != nil {
 					return nil, fmt.Errorf("search standup issues: %w", err)

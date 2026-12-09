@@ -431,3 +431,19 @@ func TestBuildSprintChangeCountsAsMovement(t *testing.T) {
 		t.Fatalf("changes = %#v", changes)
 	}
 }
+
+func TestBuildCommentActivityResetsStaleClock(t *testing.T) {
+	now := at(10, 10, 0) // Thursday
+	started := withStatusChange(inProgress("PROJ-1", "Ann", at(1, 9, 0)), at(7, 9, 0), "To Do", "In Progress")
+	started.Updated = at(10, 9, 0) // commented this morning; comments write no changelog
+
+	report := Build([]jira.StandupIssue{started}, Options{Now: now})
+
+	group := findGroup(t, report, "Ann")
+	if got := itemKeys(group.Moved); !reflect.DeepEqual(got, []string{"PROJ-1"}) {
+		t.Fatalf("moved = %v", got)
+	}
+	if item := group.Moved[0]; item.Stale || item.IdleDays != 0 {
+		t.Fatalf("a ticket commented an hour ago is not stale: %#v", item)
+	}
+}

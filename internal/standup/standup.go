@@ -18,7 +18,7 @@ const (
 	// DefaultWindow is how far back "moved" looks, counted in weekday time.
 	DefaultWindow = 24 * time.Hour
 	// DefaultStaleDays is how many weekdays an in-progress ticket may sit
-	// without a non-Rank change before it is flagged stale.
+	// without activity other than a Rank reorder before it is flagged stale.
 	DefaultStaleDays = 2
 	// DefaultMaxResults bounds one standup load.
 	DefaultMaxResults = 200
@@ -242,7 +242,7 @@ func buildItem(issue jira.StandupIssue, windowStart time.Time, now time.Time, st
 		Issue:      issue,
 		InProgress: strings.EqualFold(issue.StatusCategory, "indeterminate"),
 	}
-	var lastActivity, lastRank time.Time
+	var lastChange, lastRank time.Time
 	for _, history := range issue.History {
 		if history.Created.After(now) {
 			continue
@@ -254,18 +254,20 @@ func buildItem(issue jira.StandupIssue, windowStart time.Time, now time.Time, st
 			}
 			continue
 		}
-		if history.Created.After(lastActivity) {
-			lastActivity = history.Created
+		if history.Created.After(lastChange) {
+			lastChange = history.Created
 		}
 		if !history.Created.Before(windowStart) {
 			item.Changes = append(item.Changes, Change{At: history.Created, Author: history.Author, Text: text})
 		}
 	}
 	sort.SliceStable(item.Changes, func(i, j int) bool { return item.Changes[i].At.After(item.Changes[j].At) })
-	updatedInWindow := !issue.Updated.IsZero() && !issue.Updated.Before(windowStart)
-	updatedByRank := !lastRank.IsZero() && !issue.Updated.After(lastRank.Add(time.Second))
-	if len(item.Changes) == 0 && updatedInWindow && !updatedByRank {
-		item.Changes = []Change{{At: issue.Updated, Text: "updated (comment or other activity)"}}
+	lastActivity := issue.Updated
+	if !lastRank.IsZero() && !issue.Updated.After(lastRank.Add(time.Second)) {
+		lastActivity = lastChange
+	}
+	if len(item.Changes) == 0 && !lastActivity.IsZero() && !lastActivity.Before(windowStart) {
+		item.Changes = []Change{{At: lastActivity, Text: "updated (comment or other activity)"}}
 	}
 	item.Moved = len(item.Changes) > 0
 
