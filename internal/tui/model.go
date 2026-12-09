@@ -1436,7 +1436,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "[", "shift+tab", "backtab":
-			if m.mode == modeDetail && m.fieldsFocus {
+			if m.mode == modeDetail && m.fieldsFocus && !m.transitionFocus && !m.priorityFocus {
 				m.moveDetailField(-1)
 				return m, nil
 			}
@@ -1446,7 +1446,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.switchView(-1)
 		case "]", "tab":
-			if m.mode == modeDetail && m.fieldsFocus {
+			if m.mode == modeDetail && m.fieldsFocus && !m.transitionFocus && !m.priorityFocus {
 				m.moveDetailField(1)
 				return m, nil
 			}

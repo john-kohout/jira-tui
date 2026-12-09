@@ -629,8 +629,8 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   and headers expose useful context badges such as child issue counts, discovered links, and comment
   count/loading/error state. The focused section is marked with a plain `>` tab marker and footer
   context label, while section headers remain content headings. Section scroll positions are driven
-  by the same reusable section descriptors. Moving section focus with `tab`/`shift+tab` or a number
-  key changes the selected section; `enter` activates it. The body renders only the
+  by the same reusable section descriptors. Moving section focus with `tab`/`shift+tab` changes the
+  selected section; `enter` activates it. The body renders only the
   selected section, while inactive section names and badges stay in the tab bar.
 - The ticket detail panel header separates issue identity, summary, focusable controls, and
   content-only tabs so navigation no longer competes with the ticket title.

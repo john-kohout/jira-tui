@@ -415,6 +415,43 @@ func TestDetailFieldRowEnterOpensFocusedPicker(t *testing.T) {
 	}
 }
 
+func TestDetailFieldRowTabInsideOpenPickerLeavesFieldSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field int
+		open  func(Model) bool
+	}{
+		{"status", 0, func(m Model) bool { return m.transitionFocus }},
+		{"priority", 1, func(m Model) bool { return m.priorityFocus }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := newTicketDetailActionContractModel(t)
+			selected, _ := model.selectedIssue()
+			model.transitions = map[string][]jira.Transition{
+				selected.Key: {{ID: "21", Name: "Start Progress", ToStatus: "In Progress"}},
+			}
+			model.fieldsFocus = true
+			model.selectedDetailField = tc.field
+
+			updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+			opened := updated.(Model)
+			if !tc.open(opened) {
+				t.Fatalf("enter on the %s field should open its picker", tc.name)
+			}
+			for _, key := range []tea.Key{{Text: "tab", Code: tea.KeyTab}, {Code: tea.KeyTab, Mod: tea.ModShift}} {
+				next, _ := opened.Update(tea.KeyPressMsg(key))
+				got := next.(Model)
+				if got.selectedDetailField != tc.field {
+					t.Fatalf("%s inside the open %s picker moved the field selection to %d", key.String(), tc.name, got.selectedDetailField)
+				}
+				if tc.open(got) && got.fieldsFocus {
+					t.Fatalf("%s inside the open %s picker left both the picker and the field row focused", key.String(), tc.name)
+				}
+			}
+		})
+	}
+}
+
 func TestDetailUpScrollsBeforeLeavingSection(t *testing.T) {
 	model := newTicketDetailActionContractModel(t)
 	model.detailOffset = 3
