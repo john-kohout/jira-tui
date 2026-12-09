@@ -703,7 +703,7 @@ func (m Model) renderDetailSummaryLine(width int) string {
 		value = " "
 	}
 	style := m.theme.Text.Bold(true)
-	if m.summaryFocus || m.focusedDetailTargetID() == "summary" {
+	if m.summaryFocus {
 		style = m.theme.Selected
 	}
 	if m.summaryMetadataLoading && m.summaryMetadataRequestKey == display.Key {
@@ -727,8 +727,8 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 		updated = formatTime(detail.Updated)
 	}
 	parts := []string{
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned")), m.focusedDetailTargetID() == "assignee"),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.focusedDetailTargetID() == "priority"),
+		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned")), m.assigneeFocus),
+		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.priorityFocus),
 		m.detailMetaPart("Updated", updated),
 	}
 	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail, "")...)
@@ -754,9 +754,9 @@ func (m Model) renderDetailControlStrip(width int) string {
 	detail, hasDetail := m.details[selected.Key]
 	display := m.displayIssueForDetail(selected, detail, hasDetail)
 	primary := []string{
-		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.focusedDetailTargetID() == "status"),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.focusedDetailTargetID() == "priority"),
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.focusedDetailTargetID() == "assignee"),
+		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.transitionFocus),
+		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.priorityFocus),
+		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.assigneeFocus),
 	}
 	secondary := []string{}
 	if hasDetail {
@@ -1116,32 +1116,8 @@ func (m Model) detailSections() []detailSection {
 
 func (m Model) detailTargets() []detailTarget {
 	sections := m.detailSections()
-	targets := make([]detailTarget, 0, len(sections)+3)
+	targets := make([]detailTarget, 0, len(sections))
 	for _, section := range sections {
-		if section.ID == "overview" {
-			targets = append(targets, detailTarget{
-				ID:      section.ID,
-				Label:   section.Label,
-				Kind:    detailTargetSection,
-				Section: section,
-			})
-			break
-		}
-	}
-	targets = append(targets,
-		detailTarget{ID: "summary", Label: "Summary", Kind: detailTargetField},
-		detailTarget{ID: "status", Label: "Status", Kind: detailTargetField},
-		detailTarget{ID: "priority", Label: "Priority", Kind: detailTargetField},
-		detailTarget{ID: "assignee", Label: "Assignee", Kind: detailTargetField},
-		detailTarget{ID: "sprint", Label: "Sprint", Kind: detailTargetField},
-	)
-	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
-		targets = append(targets, detailTarget{ID: "team", Label: "Team", Kind: detailTargetField})
-	}
-	for _, section := range sections {
-		if section.ID == "overview" {
-			continue
-		}
 		targets = append(targets, detailTarget{
 			ID:      section.ID,
 			Label:   section.Label,
@@ -1231,8 +1207,8 @@ func (m Model) detailTabsLine(sections []detailSection, width int, compact bool)
 	if section, ok := m.focusedDetailSection(); ok {
 		focusedSectionID = section.ID
 	}
-	for _, section := range sections {
-		parts = append(parts, m.renderDetailTab(section, section.ID == focusedSectionID, compact))
+	for index, section := range sections {
+		parts = append(parts, m.renderDetailTab(index+1, section, section.ID == focusedSectionID, compact))
 	}
 	return strings.Join(parts, m.theme.Muted.Render("   "))
 }
@@ -1248,8 +1224,8 @@ func (m Model) detailTabsWrapped(sections []detailSection, width int) string {
 	if section, ok := m.focusedDetailSection(); ok {
 		focusedSectionID = section.ID
 	}
-	for _, section := range sections {
-		part := m.renderDetailTab(section, section.ID == focusedSectionID, true)
+	for index, section := range sections {
+		part := m.renderDetailTab(index+1, section, section.ID == focusedSectionID, true)
 		candidate := part
 		if current != "" {
 			candidate = current + separator + part
@@ -1267,10 +1243,13 @@ func (m Model) detailTabsWrapped(sections []detailSection, width int) string {
 	return strings.Join(rows, "\n")
 }
 
-func (m Model) renderDetailTab(section detailSection, active bool, compact bool) string {
+func (m Model) renderDetailTab(number int, section detailSection, active bool, compact bool) string {
 	label := section.Label
 	if compact {
 		label = section.Short
+	}
+	if number >= 1 && number <= 9 {
+		label = fmt.Sprintf("%d %s", number, label)
 	}
 	if section.Badge != "" {
 		label += " " + section.Badge
@@ -1300,52 +1279,9 @@ func (m *Model) moveDetailFocus(delta int) {
 	m.restoreDetailSectionOffset()
 }
 
-func (m *Model) moveDetailSectionFocus(delta int) {
-	targets := m.detailTargets()
-	if len(targets) == 0 {
-		m.detailFocus = 0
-		return
-	}
-	m.saveDetailSectionOffset()
-	start := clamp(m.detailFocus, 0, len(targets)-1)
-	for step := 1; step <= len(targets); step++ {
-		index := (start + delta*step + len(targets)*step) % len(targets)
-		if targets[index].Kind == detailTargetSection {
-			m.detailFocus = index
-			break
-		}
-	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.priorityFocus = false
-	m.assigneeFocus = false
-	m.summaryFocus = false
-	m.worklogListFocus = false
-	m.restoreDetailSectionOffset()
-}
-
 func (m Model) activateFocusedDetailTarget() (Model, tea.Cmd) {
 	target, ok := m.focusedDetailTarget()
 	if !ok {
-		return m, nil
-	}
-	if target.Kind == detailTargetField {
-		switch target.ID {
-		case "summary":
-			return m.startSummaryEditor()
-		case "status":
-			return m.startStatusTransitionPicker()
-		case "assignee":
-			return m.startAssigneePicker()
-		case "priority":
-			return m.startPriorityEditor()
-		case "sprint":
-			return m.startSprintPicker()
-		case "team":
-			return m.startGenericFieldEditor(m.defaultTeamFieldID)
-		}
 		return m, nil
 	}
 	section := target.Section
@@ -3313,6 +3249,25 @@ func (m Model) currentDetailLinks() []detailLink {
 		return nil
 	}
 	return detailLinks(detail)
+}
+
+// jumpDetailSectionNumber focuses the section at a 1-based tab position.
+func (m *Model) jumpDetailSectionNumber(value string) {
+	number := int(value[0] - '0')
+	sections := m.detailSections()
+	if number <= 0 || number > len(sections) {
+		return
+	}
+	m.linkFocus = false
+	m.hierarchyFocus = false
+	m.commentFocus = false
+	m.actionFocus = false
+	m.transitionFocus = false
+	m.priorityFocus = false
+	m.assigneeFocus = false
+	m.summaryFocus = false
+	m.worklogListFocus = false
+	m.jumpDetailSection(sections[number-1].ID)
 }
 
 func (m *Model) jumpDetailSection(title string) {

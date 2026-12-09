@@ -688,7 +688,6 @@ const (
 )
 
 const (
-	detailTargetField   detailTargetKind = "field"
 	detailTargetSection detailTargetKind = "section"
 )
 
@@ -1490,6 +1489,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.mode == modeDetail {
 				return m.startPriorityEditor()
 			}
+		case "t":
+			if m.mode == modeDetail {
+				return m.startStatusTransitionPicker()
+			}
+		case "u":
+			if m.mode == modeDetail {
+				return m.startAssigneePicker()
+			}
 		case "enter":
 			if m.mode == modeDetail && m.linkFocus {
 				return m.openSelectedDetailLink()
@@ -1811,8 +1818,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			if m.mode == modeDetail {
+			if m.mode == modeDetail && m.linkFocus {
 				m.selectDetailLinkNumber(msg.String())
+				return m, nil
+			}
+			if m.mode == modeDetail {
+				m.jumpDetailSectionNumber(msg.String())
 				return m, nil
 			}
 		}

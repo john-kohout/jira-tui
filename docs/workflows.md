@@ -44,11 +44,13 @@ This does not rewrite your JQL. It loads hierarchy around the selected issue.
 ## Open And Edit A Ticket
 
 1. Select a ticket and press `enter`.
-2. Use `tab` / `shift+tab` to move through detail fields and sections.
-3. Press `enter` on editable fields such as Status or Assignee.
-4. Use direct shortcuts where available:
+2. Use `tab` / `shift+tab` to move through sections, or `1-9` to jump to one.
+3. Press a field letter to edit it:
    - `s` edits Summary.
+   - `t` changes Status.
    - `p` edits Priority.
+   - `u` changes Assignee.
+4. Use other shortcuts where available:
    - `.` opens Ticket Actions.
 
 Jira writes use Jira metadata before submitting, so required transition fields and supported edit

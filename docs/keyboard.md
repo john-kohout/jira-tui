@@ -64,13 +64,16 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 
 | Key | Action |
 | --- | --- |
-| `tab` / `shift+tab` | Move through fields and sections, including the Ticket Dashboard |
+| `tab` / `shift+tab` | Move to the next or previous section |
+| `1-9` | Jump to a section by its tab number |
 | `j/k` | Scroll detail content or move inside focused lists |
-| `enter` | Edit or activate focused field/section |
+| `enter` | Activate focused section |
 | `.` | Open grouped Ticket Actions |
 | `d` / `m` / `h` / `l` | Jump to Overview, Comments, Hierarchy, or Links |
 | `s` | Edit Summary |
+| `t` | Change Status |
 | `p` | Edit Priority |
+| `u` | Change Assignee |
 | `o` | Open Jira issue URL |
 | `c` | Copy Jira issue key |
 | `y`, `ctrl+o` | Copy Jira issue URL |

@@ -13,15 +13,6 @@ import (
 	"github.com/jcharette/jira-tui/internal/worker"
 )
 
-func indexOfDetailTargetForTest(model Model, id string) int {
-	for index, target := range model.detailTargets() {
-		if target.ID == id {
-			return index
-		}
-	}
-	return 0
-}
-
 func TestDetailSectionsUseOverviewFirstWithoutStatusTab(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
@@ -180,15 +171,13 @@ func TestTicketDetailDefaultsToOverviewTarget(t *testing.T) {
 	}
 }
 
-func TestEnterOnStatusFieldStartsTransitionPicker(t *testing.T) {
+func TestStatusKeyStartsTransitionPicker(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.loading = false
 	model.mode = modeDetail
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
-	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "t"}))
 	next := updated.(Model)
 
 	if cmd == nil {
@@ -278,31 +267,32 @@ func TestOverviewExpandsDescriptionByDefault(t *testing.T) {
 	}
 }
 
-func TestDetailFooterShowsStatusControlAction(t *testing.T) {
+func TestDetailFooterListsSectionNumbersAndFieldLetters(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.mode = modeDetail
-	model.width = 100
+	model.width = 120
 	model.height = 30
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
 
 	footer := model.renderModelFooterHelp(model.browserLayout(model.width))
 
-	if !strings.Contains(footer, "enter transition") {
-		t.Fatalf("status footer missing transition action: %q", footer)
+	for _, want := range []string{"tab/1-5 section", "s summary", "t status", "p priority", "u assignee"} {
+		if !strings.Contains(footer, want) {
+			t.Fatalf("missing %q in %q", want, footer)
+		}
 	}
 }
 
 func TestDetailFooterKeepsSecondaryCopyActionsInHelp(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
-	model.width = 120
+	model.width = 160
 	layout := model.browserLayout(model.width)
 
 	footer := model.renderFooterHelp(keyContextDetail, layout)
 
-	for _, want := range []string{"Ticket Detail", "esc back", "j/k scroll", "tab section", "a ai", "o open"} {
+	for _, want := range []string{"Ticket Detail", "esc back", "j/k scroll", "tab/1-9 section", ". actions", "a ai", "o open"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("missing %q in %q", want, footer)
 		}
@@ -314,7 +304,7 @@ func TestDetailFooterKeepsSecondaryCopyActionsInHelp(t *testing.T) {
 	}
 }
 
-func TestDetailTabStartsAtOverviewThenEditableControls(t *testing.T) {
+func TestDetailTabCyclesSectionsOnly(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.loading = false
@@ -330,30 +320,56 @@ func TestDetailTabStartsAtOverviewThenEditableControls(t *testing.T) {
 		t.Fatalf("initial target = %#v ok=%v", target, ok)
 	}
 	view := model.render()
-	if !strings.Contains(view, "Story") || !strings.Contains(view, "> Overview") {
+	if !strings.Contains(view, "Story") || !strings.Contains(view, "> 1 Overview") {
 		t.Fatalf("initial detail focus should expose overview: %q", view)
 	}
 
-	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
-	next := updated.(Model)
-	if target, ok := next.focusedDetailTarget(); !ok || target.ID != "summary" {
-		t.Fatalf("after first tab target = %#v ok=%v", target, ok)
+	next := model
+	for _, want := range []string{"workbench", "comments", "worklog", "hierarchy", "overview"} {
+		updated, _ := next.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
+		next = updated.(Model)
+		if got := next.focusedDetailTargetID(); got != want {
+			t.Fatalf("tab target = %q, want %q", got, want)
+		}
 	}
 
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
+	updated, _ := next.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab, Mod: tea.ModShift}))
 	next = updated.(Model)
-	if target, ok := next.focusedDetailTarget(); !ok || target.ID != "status" {
-		t.Fatalf("after second tab target = %#v ok=%v", target, ok)
-	}
-
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
-	next = updated.(Model)
-	if target, ok := next.focusedDetailTarget(); !ok || target.ID != "priority" {
-		t.Fatalf("after third tab target = %#v ok=%v", target, ok)
+	if got := next.focusedDetailTargetID(); got != "hierarchy" {
+		t.Fatalf("shift+tab target = %q, want hierarchy", got)
 	}
 }
 
-func TestDetailEnterOnFocusedSummaryOpensEditor(t *testing.T) {
+func TestDetailNumberKeysJumpToVisibleSections(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+
+	for key, want := range map[string]string{"1": "overview", "2": "workbench", "5": "hierarchy", "6": "links"} {
+		updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: key}))
+		if got := updated.(Model).focusedDetailTargetID(); got != want {
+			t.Fatalf("key %s focused %q, want %q", key, got, want)
+		}
+	}
+	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "9"}))
+	if got := updated.(Model).focusedDetailTargetID(); got != "overview" {
+		t.Fatalf("out-of-range number moved focus to %q", got)
+	}
+	if tabs := model.renderDetailTabs(160); !strings.Contains(tabs, "6 Links") {
+		t.Fatalf("tab bar should number sections: %q", tabs)
+	}
+}
+
+func TestDetailNumberKeysSelectLinksInsideLinkFocus(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	model.focusDetailLinks()
+
+	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "1"}))
+	next := updated.(Model)
+	if !next.linkFocus || next.selectedLink != 0 || next.focusedDetailTargetID() != "links" {
+		t.Fatalf("1 in link focus should select link 1: linkFocus=%v selected=%d target=%q", next.linkFocus, next.selectedLink, next.focusedDetailTargetID())
+	}
+}
+
+func TestDetailSummaryKeyOpensEditor(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.loading = false
@@ -367,9 +383,7 @@ func TestDetailEnterOnFocusedSummaryOpensEditor(t *testing.T) {
 	model.editMetadata = map[string]jira.EditMetadata{
 		"ABC-1": {Summary: jira.EditField{ID: "summary", Name: "Summary", Editable: true}},
 	}
-	model.detailFocus = indexOfDetailTargetForTest(model, "summary")
-
-	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "s"}))
 	next := updated.(Model)
 
 	if cmd != nil {
@@ -383,7 +397,7 @@ func TestDetailEnterOnFocusedSummaryOpensEditor(t *testing.T) {
 	}
 }
 
-func TestDetailEnterOnFocusedPriorityOpensPicker(t *testing.T) {
+func TestDetailPriorityKeyOpensPicker(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.loading = false
@@ -407,9 +421,7 @@ func TestDetailEnterOnFocusedPriorityOpensPicker(t *testing.T) {
 			},
 		},
 	}
-	model.detailFocus = indexOfDetailTargetForTest(model, "priority")
-
-	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "p"}))
 	next := updated.(Model)
 
 	if cmd != nil {
@@ -643,7 +655,7 @@ func TestOverviewFocusShowsInlineAIWhenClaudeTicketAssistAvailable(t *testing.T)
 	defer model.workers.Stop()
 	model.loading = false
 	model.mode = modeDetail
-	model.width = 120
+	model.width = 160
 	model.height = 35
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Improve this", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{"ABC-1": {Issue: model.issues[0], Description: "Old description"}}
@@ -880,8 +892,8 @@ func TestDetailSectionNavigationJumpsBetweenSections(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
 	next := updated.(Model)
-	if next.focusedDetailTargetID() != "summary" {
-		t.Fatalf("expected tab to select summary control, target=%q", next.focusedDetailTargetID())
+	if next.focusedDetailTargetID() != "workbench" {
+		t.Fatalf("expected tab to select the next section, target=%q", next.focusedDetailTargetID())
 	}
 
 	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "h", Code: 'h'}))
@@ -1467,12 +1479,7 @@ func TestDetailTabsMoveFocusAndActivateSection(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
 	next := updated.(Model)
-	if next.focusedDetailTargetID() != "summary" {
-		t.Fatalf("focused target = %q", next.focusedDetailTargetID())
-	}
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "tab", Code: tea.KeyTab}))
-	next = updated.(Model)
-	if next.focusedDetailTargetID() != "status" {
+	if next.focusedDetailTargetID() != "workbench" {
 		t.Fatalf("focused target = %q", next.focusedDetailTargetID())
 	}
 	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "m", Code: 'm'}))
@@ -1561,9 +1568,14 @@ func TestTicketDetailFocusedEnterActionsStayConsistent(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.target, func(t *testing.T) {
 			model := newTicketDetailActionContractModel(t)
-			model.detailFocus = detailTargetIndexForTest(t, model.detailTargets(), tc.target)
+			msg := tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter})
+			if letter, ok := map[string]string{"summary": "s", "status": "t", "priority": "p", "assignee": "u"}[tc.target]; ok {
+				msg = tea.KeyPressMsg(tea.Key{Text: letter})
+			} else {
+				model.detailFocus = detailTargetIndexForTest(t, model.detailTargets(), tc.target)
+			}
 
-			updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+			updated, cmd := model.Update(msg)
 			tc.assert(t, updated.(Model), cmd)
 		})
 	}
@@ -1574,13 +1586,9 @@ func TestTicketDetailFocusedSectionFootersAdvertiseActions(t *testing.T) {
 		target string
 		want   []string
 	}{
-		{target: "summary", want: []string{"Ticket Detail", "enter summary"}},
-		{target: "assignee", want: []string{"Ticket Detail", "enter assignee"}},
-		{target: "priority", want: []string{"Ticket Detail", "enter priority"}},
 		{target: "links", want: []string{"Ticket Detail", "j/k link", "enter focus", "y copy"}},
 		{target: "hierarchy", want: []string{"Ticket Detail", "j/k child", "enter focus"}},
 		{target: "comments", want: []string{"Ticket Detail", "enter add"}},
-		{target: "status", want: []string{"Ticket Detail", "enter transition"}},
 	}
 
 	for _, tc := range cases {
@@ -1691,7 +1699,7 @@ func TestDetailTabsUsePlainActiveMarker(t *testing.T) {
 
 	tabs := model.renderDetailTabs(100)
 
-	if !strings.Contains(tabs, "> Overview") {
+	if !strings.Contains(tabs, "> 1 Overview") {
 		t.Fatalf("active tab should use a plain selected marker: %q", tabs)
 	}
 	for _, want := range []string{"Comments", "Hierarchy"} {
@@ -2945,7 +2953,7 @@ func TestFullDetailContentKeepsBetterSelectedAssigneeOverPrivacyAlias(t *testing
 	}
 }
 
-func TestStatusSectionEnterLoadsAvailableTransitions(t *testing.T) {
+func TestStatusKeyLoadsAvailableTransitions(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.loading = false
@@ -2956,9 +2964,7 @@ func TestStatusSectionEnterLoadsAvailableTransitions(t *testing.T) {
 	model.details = map[string]jira.IssueDetail{
 		"ABC-1": {Issue: model.issues[0]},
 	}
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
-	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "t"}))
 	next := updated.(Model)
 
 	if cmd == nil {
@@ -2975,7 +2981,7 @@ func TestStatusSectionEnterLoadsAvailableTransitions(t *testing.T) {
 	}
 }
 
-func TestStatusSectionUsesFreshPersistentTransitions(t *testing.T) {
+func TestStatusKeyUsesFreshPersistentTransitions(t *testing.T) {
 	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
 	store := newFakeActiveViewStore()
 	store.transitions = cache.IssueTransitionsRecord{
@@ -2994,9 +3000,7 @@ func TestStatusSectionUsesFreshPersistentTransitions(t *testing.T) {
 	model.height = 30
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{"ABC-1": {Issue: model.issues[0]}}
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
-	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "t"}))
 	next := updated.(Model)
 
 	if cmd != nil {
@@ -3029,7 +3033,6 @@ func TestStatusTransitionPickerRendersTransitionsAndSelection(t *testing.T) {
 	}
 	model.transitionFocus = true
 	model.selectedTransition = 1
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
 
 	view := model.render()
 
@@ -3059,7 +3062,6 @@ func TestStatusTransitionPickerRendersAsOverlayDialog(t *testing.T) {
 	}
 	model.transitionFocus = true
 	model.selectedTransition = 1
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
 
 	view := model.render()
 
@@ -3086,8 +3088,6 @@ func TestStatusTransitionSubmitTransitionsSelectedIssue(t *testing.T) {
 	}
 	model.transitionFocus = true
 	model.selectedTransition = 1
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
 	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
 	next := updated.(Model)
 
@@ -3126,8 +3126,6 @@ func TestStatusTransitionBlocksUnsupportedRequiredFields(t *testing.T) {
 		},
 	}
 	model.transitionFocus = true
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
 	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
 	next := updated.(Model)
 
@@ -3172,8 +3170,6 @@ func TestStatusTransitionFieldFormSubmitsCustomOptionField(t *testing.T) {
 		},
 	}
 	model.transitionFocus = true
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
 	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
 	next := updated.(Model)
 	if cmd != nil {
@@ -3244,8 +3240,6 @@ func TestStatusTransitionFieldFormSubmitsTextDateUserAndMultiSelectFields(t *tes
 		},
 	}
 	model.transitionFocus = true
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
 	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
 	next := updated.(Model)
 	if cmd != nil {
@@ -3319,8 +3313,6 @@ func TestStatusTransitionFieldAutocompleteLoadsOptions(t *testing.T) {
 		},
 	}
 	model.transitionFocus = true
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
 	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
 	next := updated.(Model)
 	updated, cmd := next.Update(tea.KeyPressMsg(tea.Key{Text: "j", Code: 'j'}))
@@ -3396,8 +3388,6 @@ func TestStatusTransitionFieldFormSubmitsResolutionAndComment(t *testing.T) {
 		},
 	}
 	model.transitionFocus = true
-	model.detailFocus = indexOfDetailTargetForTest(model, "status")
-
 	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
 	next := updated.(Model)
 	if cmd != nil {
@@ -3542,7 +3532,7 @@ func TestPriorityShortcutLoadsMetadataAndOpensPicker(t *testing.T) {
 	}
 }
 
-func TestDetailEnterOnFocusedAssigneeOpensTypeaheadPicker(t *testing.T) {
+func TestDetailAssigneeKeyOpensTypeaheadPicker(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.loading = false
@@ -3553,9 +3543,7 @@ func TestDetailEnterOnFocusedAssigneeOpensTypeaheadPicker(t *testing.T) {
 	model.details = map[string]jira.IssueDetail{
 		"ABC-1": {Issue: model.issues[0]},
 	}
-	model.detailFocus = indexOfDetailTargetForTest(model, "assignee")
-
-	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "u"}))
 	next := updated.(Model)
 
 	if cmd != nil {

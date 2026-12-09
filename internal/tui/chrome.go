@@ -298,40 +298,10 @@ func plainBubbleHelpStyles() bubbleshelp.Styles {
 
 func (m Model) detailFooterBindings() []keyBinding {
 	base := footerBindings(keyContextDetail)
-	if target, ok := m.focusedDetailTarget(); ok && target.Kind == detailTargetField {
-		label := "edit"
-		switch target.ID {
-		case "status":
-			label = "transition"
-		case "priority":
-			label = "priority"
-		case "assignee":
-			label = "assignee"
-		case "sprint":
-			label = "sprint"
-		case "team":
-			label = "team"
-		case "summary":
-			label = "summary"
+	for index, binding := range base {
+		if binding.FooterKey == "tab/1-9" {
+			base[index].FooterKey = fmt.Sprintf("tab/1-%d", min(9, len(m.detailSections())))
 		}
-		fieldBindings := []keyBinding{
-			{Keys: []string{"enter"}, Label: label, Group: "Field", Footer: true},
-		}
-		filtered := make([]keyBinding, 0, len(base)+len(fieldBindings))
-		for _, binding := range base {
-			if binding.keyText() == "enter" || binding.keyText() == "s" || binding.keyText() == "p" {
-				continue
-			}
-			filtered = append(filtered, binding)
-		}
-		if len(filtered) == 0 {
-			return fieldBindings
-		}
-		result := make([]keyBinding, 0, len(filtered)+len(fieldBindings))
-		result = append(result, filtered[0])
-		result = append(result, fieldBindings...)
-		result = append(result, filtered[1:]...)
-		return result
 	}
 	section, ok := m.focusedDetailSection()
 	if !ok {
