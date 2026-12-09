@@ -75,7 +75,7 @@ func TestSearchIssues(t *testing.T) {
 	if search.maxResults != 10 {
 		t.Fatalf("maxResults = %d", search.maxResults)
 	}
-	wantFields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks"}
+	wantFields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks", "labels"}
 	if !equalStrings(search.fields, wantFields) {
 		t.Fatalf("fields = %#v", search.fields)
 	}
@@ -2832,6 +2832,7 @@ type fakeSearchService struct {
 	maxResults int
 	token      string
 	response   *model.IssueSearchJQLScheme
+	raw        *model.ResponseScheme
 	err        error
 }
 
@@ -2841,7 +2842,7 @@ func (f *fakeSearchService) SearchJQL(_ context.Context, jql string, fields, exp
 	f.expands = expands
 	f.maxResults = maxResults
 	f.token = nextPageToken
-	return f.response, nil, f.err
+	return f.response, f.raw, f.err
 }
 
 type fakeAgileBoardService struct {

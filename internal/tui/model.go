@@ -74,6 +74,9 @@ type listState struct {
 	issueLayout        issueLayoutMode
 	selected           int
 	offset             int
+	backlogFilters     backlogFilters
+	backlogCollapsed   map[string]bool
+	backlogPicker      backlogPickerState
 }
 
 type queryState struct {
@@ -665,6 +668,7 @@ const (
 	issueLayoutWorkbench
 	issueLayoutLanes
 	issueLayoutPlanning
+	issueLayoutBacklog
 )
 
 const (
@@ -1116,6 +1120,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.toilOpen {
 			return m.updateToilTicket(msg)
+		}
+		if m.mode == modeTable && m.backlogPicker.open {
+			return m.updateBacklogFilterPicker(msg)
 		}
 		if m.claudePlanOpen && msg.String() == "esc" {
 			if m.claudePlanLoading {
@@ -1690,6 +1697,29 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "f":
 			if m.mode == modeTable {
 				m.toggleStatusFilter()
+				return m, nil
+			}
+		case "@":
+			if m.mode == modeTable {
+				return m.openBacklogFilterPicker(backlogFilterAssignee)
+			}
+		case "#":
+			if m.mode == modeTable {
+				return m.openBacklogFilterPicker(backlogFilterLabel)
+			}
+		case "F":
+			if m.mode == modeTable {
+				if m.requireBacklogLayout() {
+					m.clearBacklogFilters()
+				}
+				return m, nil
+			}
+		case "Z":
+			if m.mode == modeTable {
+				if m.requireBacklogLayout() {
+					m.toggleSelectedBacklogSection()
+					return m.startSelectedIssuePrefetch()
+				}
 				return m, nil
 			}
 		case "L":

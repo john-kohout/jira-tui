@@ -159,7 +159,7 @@ func TestIssueLayoutModeCyclesWithoutChangingIssueScope(t *testing.T) {
 	originalView := model.view
 	originalFilter := model.statusFilter
 
-	for _, want := range []issueLayoutMode{issueLayoutPlanning, issueLayoutTable, issueLayoutWorkbench, issueLayoutLanes} {
+	for _, want := range []issueLayoutMode{issueLayoutPlanning, issueLayoutBacklog, issueLayoutTable, issueLayoutWorkbench, issueLayoutLanes} {
 		updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "L", Code: 'L'}))
 		model = updated.(Model)
 		if want == issueLayoutWorkbench {

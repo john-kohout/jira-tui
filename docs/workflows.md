@@ -30,6 +30,8 @@ Press `L` to cycle:
 - `Table`: dense table view.
 - `Workbench`: issue list plus focused context panel on wide terminals.
 - `Planning`: sprint-aware planning layout when Agile metadata is useful.
+- `Backlog`: the view grouped by active sprint, planned sprints, and backlog, with local assignee
+  and label filters. See [keyboard.md](keyboard.md#backlog-layout).
 
 ## Load Children And Epics
 

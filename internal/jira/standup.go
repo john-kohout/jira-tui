@@ -215,50 +215,19 @@ func (c *Client) GetBoardColumns(ctx context.Context, boardID int) ([]BoardColum
 // metadata instead of assuming one site's customfield ID. An empty ID with a
 // nil error means the site has no Flagged field.
 func (c *Client) flaggedFieldID(ctx context.Context) (string, error) {
-	if err := c.loadFieldIDs(ctx); err != nil {
+	fields, err := c.loadSiteFieldIDs(ctx)
+	if err != nil {
 		return "", err
 	}
-	c.fieldMu.Lock()
-	defer c.fieldMu.Unlock()
-	return c.flaggedField, nil
+	return fields.flagged, nil
 }
 
 func (c *Client) sprintFieldID(ctx context.Context) (string, error) {
-	if err := c.loadFieldIDs(ctx); err != nil {
+	fields, err := c.loadSiteFieldIDs(ctx)
+	if err != nil {
 		return "", err
 	}
-	c.fieldMu.Lock()
-	defer c.fieldMu.Unlock()
-	return c.sprintField, nil
-}
-
-// A failed load is not cached, so the next caller retries.
-func (c *Client) loadFieldIDs(ctx context.Context) error {
-	c.fieldMu.Lock()
-	defer c.fieldMu.Unlock()
-	if c.fieldIDsKnown {
-		return nil
-	}
-	var fields []jiraFieldResponse
-	if _, err := c.restCallWithRetry(ctx, http.MethodGet, "rest/api/3/field", "", nil, &fields); err != nil {
-		return fmt.Errorf("load jira fields: %w", err)
-	}
-	c.flaggedField = ""
-	c.sprintField = ""
-	for _, field := range fields {
-		if !field.Custom {
-			continue
-		}
-		id := strings.TrimSpace(field.ID)
-		if c.flaggedField == "" && strings.EqualFold(strings.TrimSpace(field.Name), "Flagged") {
-			c.flaggedField = id
-		}
-		if c.sprintField == "" && strings.Contains(field.Schema.Custom, "gh-sprint") {
-			c.sprintField = id
-		}
-	}
-	c.fieldIDsKnown = true
-	return nil
+	return fields.sprint, nil
 }
 
 func (c *Client) changelogTail(ctx context.Context, key string) ([]ChangeHistory, error) {

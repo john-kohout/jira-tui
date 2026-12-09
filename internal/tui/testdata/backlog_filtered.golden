@@ -1,0 +1,19 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                      │
+│  View Default  Status All  Layout Backlog  Sort Jira  6 issues  not synced                                                           │
+│  Selected SERV-18731  In Progress  P3  Jon K.  enter open                                                                            │
+│                                                                                                                                      │
+│  Filters  @ Assignee Jon K.  # Label All  F clear  Z collapse sprint                                                                 │
+│     T  KEY           SUMMARY                                              EPIC               STATUS         PTS PRI  OWNER           │
+│    ▾ Team Bifrost - Sprint 2026-09  8 Dec – 22 Dec  active  2 of 3 visible  5 pts                                                    │
+│      communications api is capable multi-pod                                                                                         │
+│  ➜  ▣  SERV-18731    cpx: trace run command                               BB advisor crit... In Progress    3   P3   Jon K.          │
+│     ▣  SERV-18033    cpx: integrations plan tab changed layout            CPX support        Closed         2   P3   Jon K.          │
+│                                                                                                                                      │
+│    ▾ Team Bifrost - The Return  5 Jan – 19 Jan  planned  0 of 1 visible                                                              │
+│      Nothing matches the filter.                                                                                                     │
+│                                                                                                                                      │
+│    ▾ Backlog  1 of 2 visible                                                                                                         │
+│     SP SERV-18725    Investigate Aggregate IDs with Mixed Event Types                        In Progress    -   P3   Jon K.          │
+│                                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

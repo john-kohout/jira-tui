@@ -39,10 +39,9 @@ type Client struct {
 	requestTimeout time.Duration
 	teamFieldID    string
 
-	fieldMu       sync.Mutex
-	flaggedField  string
-	sprintField   string
-	fieldIDsKnown bool
+	fieldMu         sync.Mutex
+	siteFields      siteFieldIDs
+	siteFieldsKnown bool
 }
 
 type issueSearchService interface {
@@ -153,6 +152,12 @@ type Issue struct {
 	TeamID         string
 	TeamName       string
 	URL            string
+	Labels         []string
+	// StatusDone is true when the status is in Jira's "done" category, which
+	// covers custom closed statuses that terminalIssueStatus cannot name.
+	StatusDone  bool
+	Sprints     []Sprint
+	StoryPoints *float64
 }
 
 type IssueLink struct {
@@ -185,7 +190,6 @@ type IssueDetail struct {
 	Description       string
 	Reporter          string
 	Creator           string
-	Labels            []string
 	Components        []string
 	FixVersions       []string
 	OriginalEstimate  string
@@ -500,8 +504,10 @@ func (c *Client) SearchIssues(ctx context.Context, jql string, maxResults int) (
 		defer cancel()
 	}
 
-	fields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks"}
-	response, _, err := c.search.SearchJQL(ctx, jql, fields, nil, maxResults, "")
+	fields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks", "labels"}
+	planning := c.planningFieldIDs(ctx)
+	fields = append(fields, planning.fieldList()...)
+	response, rawResponse, err := c.search.SearchJQL(ctx, jql, fields, nil, maxResults, "")
 	if err != nil {
 		return nil, fmt.Errorf("search jira issues: %w", err)
 	}
@@ -509,9 +515,17 @@ func (c *Client) SearchIssues(ctx context.Context, jql string, maxResults int) (
 		return nil, fmt.Errorf("search jira issues: empty response")
 	}
 
+	// The typed search result drops custom fields, so sprint and story points
+	// are read from the raw body of the same response.
+	var rawFields map[string]map[string]json.RawMessage
+	if len(planning.fieldList()) > 0 {
+		rawFields = searchRawFieldsByKey(rawResponse)
+	}
 	issues := make([]Issue, 0, len(response.Issues))
 	for _, raw := range response.Issues {
-		issues = append(issues, c.parseIssue(raw))
+		issue := c.parseIssue(raw)
+		planning.apply(&issue, rawFields[issue.Key])
+		issues = append(issues, issue)
 	}
 	return issues, nil
 }
@@ -2020,6 +2034,12 @@ func (c *Client) parseIssue(raw *model.IssueScheme) Issue {
 	}
 	if fields != nil {
 		issue.Subtasks = c.parseSubtasks(raw.Key, summary, fields.Subtasks)
+		if len(fields.Labels) > 0 {
+			issue.Labels = append([]string(nil), fields.Labels...)
+		}
+		if fields.Status != nil && fields.Status.StatusCategory != nil {
+			issue.StatusDone = strings.EqualFold(strings.TrimSpace(fields.Status.StatusCategory.Key), "done")
+		}
 	}
 	return issue
 }
@@ -2052,7 +2072,6 @@ func (c *Client) parseIssueDetail(raw *model.IssueScheme, rawFields map[string]j
 
 	fields := raw.Fields
 	detail.Description = adf.Render(fields.Description)
-	detail.Labels = append([]string(nil), fields.Labels...)
 	detail.Components = componentNames(fields.Components)
 	detail.FixVersions = versionNames(fields.FixVersions)
 	detail.OriginalEstimate, detail.RemainingEstimate = parseTimeTracking(rawFields["timetracking"])

@@ -70,11 +70,10 @@ func uxSnapshotBaseModel(t *testing.T) Model {
 	}
 	model.details = map[string]jira.IssueDetail{
 		"ABC-1": {
-			Issue:       model.issues[0],
+			Issue:       issueWithLabels(model.issues[0], []string{"ux", "claude"}),
 			Description: "Improve the review flow so generated text, local edits, and Jira writes are easy to distinguish.",
 			Reporter:    "Rae",
 			Creator:     "Ari",
-			Labels:      []string{"ux", "claude"},
 			Components:  []string{"tui"},
 			Created:     now.Add(-48 * time.Hour),
 			Updated:     now,

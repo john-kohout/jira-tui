@@ -170,6 +170,8 @@ func (m Model) switchView(delta int) (Model, tea.Cmd) {
 	m.selected = 0
 	m.offset = 0
 	m.statusFilter = issueStatusFilterAll
+	m.backlogFilters = backlogFilters{}
+	m.backlogPicker = backlogPickerState{}
 	m.issues = nil
 	m.err = nil
 	m.mode = modeTable
@@ -410,7 +412,11 @@ func (m Model) currentLayoutRows() int {
 	if width <= 0 {
 		width = 100
 	}
-	return m.browserLayout(width).rows
+	layout := m.browserLayout(width)
+	if m.mode == modeTable && m.issueLayout == issueLayoutBacklog {
+		return m.backlogListRows(layout)
+	}
+	return layout.rows
 }
 
 func (m Model) selectedIssue() (jira.Issue, bool) {
@@ -620,6 +626,12 @@ func (m *Model) updateIssueLabels(key string, labels []string) {
 		return
 	}
 	copied := append([]string{}, labels...)
+	for index := range m.issues {
+		if m.issues[index].Key == key {
+			m.issues[index].Labels = append([]string{}, labels...)
+			break
+		}
+	}
 	if detail, ok := m.details[key]; ok {
 		detail.Labels = copied
 		m.details[key] = detail
