@@ -263,7 +263,7 @@ For a fuller reference grouped by screen, see [docs/keyboard.md](docs/keyboard.m
 | `pgdn`, `space`, `ctrl+f` | Page down |
 | `pgup`, `ctrl+b` | Page up |
 | `g`, `G` | First or last row |
-| `tab`, `shift+tab` | Switch views or move ticket-detail focus |
+| `tab`, `shift+tab` | Switch views or ticket-detail sections |
 | `enter` | Open or activate the focused item |
 | `esc` | Back or cancel |
 | `r` | Refresh issues |

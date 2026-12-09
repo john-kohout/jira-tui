@@ -516,12 +516,12 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   loaded Comments section focuses the comment list, `j`/`k` selects a comment, `e` opens the
   selected comment in the same editor surface, and the review flow updates Jira explicitly with
   `y`. Successful updates invalidate retained comment cache entries and refresh comments.
-- Focused ticket detail can edit Summary directly from the header field: `s` focuses Summary,
-  `enter` loads Jira edit metadata through the worker pool, and a focused edit dialog owns the
+- Focused ticket detail can edit Summary directly with `s`, which loads Jira edit metadata
+  through the worker pool and opens a focused edit dialog that owns the
   summary draft, validation notice, save, and cancel controls. Successful updates refresh the
   visible issue row and cached detail summary immediately.
-- Focused ticket detail exposes Status as a focusable control in the detail control strip. Selecting
-  Status and pressing `enter` loads available Jira transitions through the worker pool, then opens
+- Focused ticket detail can change Status directly with `t`, which loads available Jira
+  transitions through the worker pool, then opens
   the shared detail dialog pattern with Jira-populated transition choices. The Ticket Actions
   palette routes to the same transition flow. Successful transitions update the visible issue and
   cached detail status immediately.
@@ -529,8 +529,8 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   through the worker pool, opens a picker modal populated from Jira `allowedValues`, and submits the
   selected priority through the worker pool. Successful updates refresh the visible issue row and
   cached detail priority immediately.
-- Focused ticket detail can edit Assignee directly from the detail control strip. Selecting Assignee and
-  pressing `enter` opens a `Change Assignee` modal; typing filters Jira assignable users for the
+- Focused ticket detail can change Assignee directly with `u`, which opens a
+  `Change Assignee` modal; typing filters Jira assignable users for the
   selected issue through the worker pool, arrow keys select a result, and `enter` assigns by Jira
   account ID. The Assignee modal owns its footer/help context, and the Ticket Actions palette routes
   to the same picker. Successful updates refresh the visible issue row and cached detail assignee
@@ -560,15 +560,13 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   autocomplete URLs. Ticket Actions enables safe generic custom fields plus supported standard
   version/date, parent, and estimate fields, and keeps unsupported editable fields as disabled,
   searchable rows with an `Unsupported` state and option-source context.
-- Focused ticket detail treats Overview, Summary, Status, Assignee, and Priority as first-class
-  focus targets before the remaining content destinations. `tab` and `shift+tab` move through
-  focusable controls and sections, while `enter` opens the contextual edit modal, picker, or
-  transition flow for the focused target. Single-letter shortcuts such as `s` and `p` remain
-  accelerators, not the primary editing model.
+- Focused ticket detail keeps editable fields out of the `tab` cycle: `tab` and `shift+tab` move
+  only between the sections shown as tabs, number keys jump to a section by its tab number, and
+  each field has its own letter (`s` Summary, `t` Status, `p` Priority, `u` Assignee).
 - Key bindings should prefer one clear semantic path per workflow. Conventional navigation aliases
   are acceptable when they mean the same thing, but unrelated keys should not duplicate the same
-  action; `tab` owns focus movement, `enter` acts on focus, and single-letter keys are distinct
-  accelerators. The 2026-06-18 active-context audit removed the hidden detail `b` browser-open path
+  action; `tab` owns section movement, `enter` acts on the focused section, and single-letter keys
+  are distinct accelerators. The 2026-06-18 active-context audit removed the hidden detail `b` browser-open path
   and the no-AI detail `a` comment fallback: `o` is the ticket browser shortcut, Comments/`enter`
   opens comment composition, and `a` remains AI-only when AI is available.
 - Ticket detail mutations should use focused modal dialogs as the default pattern: the selected
@@ -629,15 +627,14 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   and headers expose useful context badges such as child issue counts, discovered links, and comment
   count/loading/error state. The focused section is marked with a plain `>` tab marker and footer
   context label, while section headers remain content headings. Section scroll positions are driven
-  by the same reusable section descriptors. Moving section focus with `tab`/`shift+tab` changes the
-  selected section or control; `enter` activates the focused target. The body renders only the
+  by the same reusable section descriptors. Moving section focus with `tab`/`shift+tab` or a number
+  key changes the selected section; `enter` activates it. The body renders only the
   selected section, while inactive section names and badges stay in the tab bar.
 - The ticket detail panel header separates issue identity, summary, focusable controls, and
   content-only tabs so navigation no longer competes with the ticket title.
 - The always-visible ticket detail footer is intentionally limited to primary actions (`esc`,
-  `j`/`k`, `tab`, `.`, `a`, and `o`); secondary section jumps and copy actions remain in `? help`.
-  When a field control such as Status, Priority, Assignee, or Summary is focused, the footer names
-  the matching `enter` action. When an interactive content section is selected but not yet
+  `j`/`k`, `tab/1-N`, `.`, `a`, `o`, and a compact `s/t/p/u edit` field hint); secondary section
+  jumps and copy actions remain in `? help`. When an interactive content section is selected but not yet
   activated, the footer swaps in the visible section commands, such as child or link selection and
   activation, and those keys operate on the visible section immediately.
 - Long ticket detail views right-align their viewport line indicator at the bottom of the panel so
@@ -663,8 +660,8 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   Priority editing, Labels editing, Components editing, status transitions, assignment, and
   parent-scoped subtask creation. Detail notices render as a distinct styled block instead of plain
   inline text.
-- Focused ticket detail supports section navigation with `tab`/`shift+tab`, direct jumps to
-  comments with `m`, hierarchy with `h`, and links with `l`.
+- Focused ticket detail supports section navigation with `tab`/`shift+tab`, `1-9` by tab number,
+  direct jumps to comments with `m`, hierarchy with `h`, and links with `l`.
 - Focused ticket detail supports selected issue actions: `o` opens the Jira issue URL, `c` copies
   the issue key, and `y` copies the issue URL when Links is not focused.
 - Jira ADF descriptions and comments are rendered through `internal/adf`. The renderer wraps a
