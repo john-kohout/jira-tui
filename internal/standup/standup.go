@@ -128,7 +128,8 @@ var ErrNoBacklogScope = errors.New("backlog needs a configured team or project t
 
 // BacklogJQL builds the query for backlog tickets someone worked on: tickets
 // in the team scope (or, without a team, the project) that are not in the
-// sprint the standup shows and were updated since request.Since. With a
+// sprint the standup shows and were updated since request.Since or are in
+// progress now, however long ago they were last touched. With a
 // sprint ID it excludes that sprint; without one it excludes active sprints
 // while keeping future ones. The updated bound is relative ("-90m") so it
 // does not depend on the Jira user's time zone. Newest updates come first so
@@ -156,7 +157,7 @@ func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
 	if !request.Since.IsZero() && now.After(request.Since) {
 		minutes = max(1, int(math.Ceil(now.Sub(request.Since).Minutes())))
 	}
-	clauses = append(clauses, fmt.Sprintf(`updated >= "-%dm"`, minutes))
+	clauses = append(clauses, fmt.Sprintf(`(updated >= "-%dm" OR statusCategory = "In Progress")`, minutes))
 	return strings.Join(clauses, " AND ") + " ORDER BY updated DESC", nil
 }
 

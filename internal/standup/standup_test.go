@@ -577,7 +577,7 @@ func TestBacklogJQLWithTeamExcludesTheShownSprint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BacklogJQL() error = %v", err)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (42)) AND updated >= "-1440m" ORDER BY updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (42)) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
 	if got != want {
 		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
 	}
@@ -592,7 +592,7 @@ func TestBacklogJQLWithoutTeamUsesProjectAndKeepsFutureSprints(t *testing.T) {
 		t.Fatalf("BacklogJQL() error = %v", err)
 	}
 	// Monday 09:30 reaches back to Friday 09:30: 72 hours of wall time.
-	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND updated >= "-4320m" ORDER BY updated DESC`
+	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-4320m" OR statusCategory = "In Progress") ORDER BY updated DESC`
 	if got != want {
 		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
 	}
@@ -692,5 +692,20 @@ func TestBuildBacklogKeepsDevWorkAndDropsRefinement(t *testing.T) {
 	}
 	if report.Backlog != 2 || !findItem(t, report, "PROJ-30").Backlog || !findItem(t, report, "PROJ-31").Backlog {
 		t.Fatalf("report.Backlog = %d, want PROJ-30 and PROJ-31", report.Backlog)
+	}
+}
+
+func TestBuildBacklogKeepsInProgressTicketUntouchedDuringWindow(t *testing.T) {
+	now := at(8, 10, 0)
+	started := withStatusChange(inProgress("PROJ-90", "Ann Example", at(1, 9, 0)), at(6, 9, 0), "To Do", "In Progress")
+
+	report := Build(nil, Options{Now: now, Backlog: []jira.StandupIssue{started}})
+
+	item := findItem(t, report, "PROJ-90")
+	if !item.Backlog || item.Moved {
+		t.Fatalf("PROJ-90 backlog=%v moved=%v, want an unmoved backlog card", item.Backlog, item.Moved)
+	}
+	if !reflect.DeepEqual(laneNames(report), []string{"Ann Example"}) {
+		t.Fatalf("lanes = %v", laneNames(report))
 	}
 }

@@ -122,10 +122,10 @@ work appears on sprint boards.
 - Each person gets a swimlane of their sprint tickets by board column; `tab`/`shift+tab` walks through people.
 - Press `s` to shuffle the order of people for the session.
 - Press `b` to show or hide backlog tickets: tickets in the team scope (or the project without a team)
-  that are not in the sprint but are in progress or changed status inside the same 24h window
-  (refinement edits such as description, points, labels, comments, or rank do not count). They appear
+  that are not in the sprint but are in progress now (even if untouched for days) or changed status
+  inside the same 24h window (refinement edits such as description, points, labels, comments, or rank do not count). They appear
   in each person's lane marked `BACKLOG`; the toggle lasts for the session and starts hidden. At most
-  100 recently updated tickets are checked, and the backlog line says when that cap was hit.
+  100 tickets are checked, most recently updated first, and the backlog line says when that cap was hit.
 - Press `enter` to open the selected ticket and `esc` to return.
 - Set `standup.stale_days` (default 2) to change when in-progress tickets are flagged stale.
 
