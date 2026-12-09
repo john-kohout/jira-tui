@@ -1137,6 +1137,10 @@ func (m Model) issueKindSymbol(issue jira.Issue) string {
 		return symbols.Epic
 	case issue.IsSubtask || strings.Contains(normalized, "sub-task") || strings.Contains(normalized, "subtask"):
 		return symbols.Subtask
+	case isSpikeIssueType(normalized):
+		return m.issueTypeSymbolByMode("SP", "△", "\uf0c3", "🧪")
+	case isTestIssueType(normalized):
+		return m.issueTypeSymbolByMode("TE", "✓", "\uf058", "✅")
 	case strings.Contains(normalized, "story"):
 		return symbols.Story
 	case strings.Contains(normalized, "bug"):
@@ -1158,6 +1162,10 @@ func (m Model) issueKindStyle(issue jira.Issue) lipgloss.Style {
 	switch {
 	case strings.Contains(normalized, "epic"):
 		return m.theme.Selected
+	case !issue.IsSubtask && isSpikeIssueType(normalized):
+		return m.theme.StatusReview
+	case !issue.IsSubtask && isTestIssueType(normalized):
+		return m.theme.StatusActive
 	case strings.Contains(normalized, "story"):
 		return m.theme.Key
 	case strings.Contains(normalized, "enhancement"):
@@ -1240,6 +1248,40 @@ func (m Model) issueTypeSymbol(symbolsValue string, emojiValue string) string {
 		return ""
 	}
 	return symbolsValue
+}
+
+// issueTypeSymbolByMode picks a type symbol for the active symbol mode; plain
+// mode keeps the two-letter badge and skin/default mode uses defaultValue.
+func (m Model) issueTypeSymbolByMode(plainValue, defaultValue, nerdValue, emojiValue string) string {
+	switch m.effectiveSymbolMode() {
+	case symbolModePlain:
+		return plainValue
+	case symbolModeEmoji:
+		return emojiValue
+	case symbolModeNerd:
+		return nerdValue
+	default:
+		return defaultValue
+	}
+}
+
+// isSpikeIssueType reports whether a lower-cased issue type name is a spike.
+func isSpikeIssueType(normalized string) bool {
+	return strings.Contains(normalized, "spike")
+}
+
+// isTestIssueType reports whether a lower-cased issue type name has "test" as
+// a whole word ("Test", "Test Case", "QA Test"), not merely as a substring.
+func isTestIssueType(normalized string) bool {
+	words := strings.FieldsFunc(normalized, func(r rune) bool {
+		return r == ' ' || r == '-' || r == '_' || r == '/' || r == '\\'
+	})
+	for _, word := range words {
+		if word == "test" {
+			return true
+		}
+	}
+	return false
 }
 
 func issueTypeBadge(issueType string) string {
