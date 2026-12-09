@@ -459,12 +459,34 @@ func TestSprintGoalFormAcceptsQuestionMark(t *testing.T) {
 	if next.sprintActionKind != worker.SprintActionGoal || next.sprintActionStage != sprintActionStageForm {
 		t.Fatalf("expected goal form; kind=%q stage=%v", next.sprintActionKind, next.sprintActionStage)
 	}
+	if strings.Contains(next.render(), "? help") {
+		t.Fatalf("goal form footer must not offer ? help while typing:\n%s", next.render())
+	}
 	next = typeText(t, next, "Ship v2?")
 	if next.helpOpen {
 		t.Fatal("? in the goal field must not open help")
 	}
 	if got := next.sprintActionInputValue(0); got != "Ship v2?" {
 		t.Fatalf("goal input = %q, want %q", got, "Ship v2?")
+	}
+}
+
+func TestSprintCloseFormQuestionMarkOpensHelp(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	model := newPlanningModel(t, searcher, 0)
+
+	next := openSprintCloseForm(t, searcher, model)
+	if !strings.Contains(next.render(), "? help") {
+		t.Fatalf("close form footer should offer ? help:\n%s", next.render())
+	}
+	next, _ = pressKey(t, next, "?")
+	if !next.helpOpen {
+		t.Fatal("? on the close form should open help")
+	}
+	next, _ = pressKey(t, next, "?")
+	if next.helpOpen || !next.sprintActionOpen || next.sprintActionKind != worker.SprintActionClose {
+		t.Fatalf("? should close help and keep the close form; help=%v open=%v kind=%q", next.helpOpen, next.sprintActionOpen, next.sprintActionKind)
 	}
 }
 

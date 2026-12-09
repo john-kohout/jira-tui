@@ -1063,8 +1063,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
-		sprintFormTyping := m.sprintActionOpen && m.sprintActionStage == sprintActionStageForm && !m.helpOpen
-		if msg.String() == "?" && !sprintFormTyping {
+		if msg.String() == "?" && (m.helpOpen || !m.sprintActionTyping()) {
 			m.helpOpen = !m.helpOpen
 			m.helpOffset = 0
 			return m, nil

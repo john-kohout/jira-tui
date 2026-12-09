@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -210,6 +211,15 @@ func (m Model) renderModelFooterHelp(layout browserLayout) string {
 	}
 	if context == keyContextCreate {
 		bindings = m.createFooterBindings()
+	}
+	if context == keyContextSprintActions && m.sprintActionTyping() {
+		typing := make([]keyBinding, 0, len(bindings))
+		for _, binding := range bindings {
+			if !slices.Contains(binding.Keys, "?") {
+				typing = append(typing, binding)
+			}
+		}
+		bindings = typing
 	}
 	return m.renderFooterHelpWithBindings(context, bindings, layout)
 }

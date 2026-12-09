@@ -189,6 +189,10 @@ func (m Model) beginSprintActionForm(item sprintActionMenuItem) (Model, tea.Cmd)
 	return m, nil
 }
 
+func (m Model) sprintActionTyping() bool {
+	return m.sprintActionOpen && m.sprintActionStage == sprintActionStageForm && len(m.sprintActionInputs) > 0
+}
+
 func (m *Model) focusSprintActionField(index int) {
 	if len(m.sprintActionInputs) == 0 {
 		m.sprintActionField = 0
