@@ -23,8 +23,9 @@ All notable changes to this project should be recorded here.
   pick another key such as `alt+s`.
 - Added a Backlog layout (`L`) that groups the current view by sprint like Jira's board backlog,
   with local assignee (`@`) and label (`#`) filters. It loads up to 500 issues.
-- Changed ticket detail navigation: `tab`/`shift+tab` move only between sections, `1-9` jump to a
-  section by its tab number, and `t`/`u` change Status/Assignee alongside `s`/`p`.
+- Changed ticket detail navigation: `tab`/`shift+tab` move only between sections, `↑` at the top
+  of a section reaches a Status/Priority/Assignee row and then the title, and `t`/`u` change
+  Status/Assignee alongside `s`/`p`.
 
 - Added Default Team Field ID, Default Team ID, and Default Team Name fields to the `jira config`
   editor so the `queries.default_team_*` settings no longer require hand-editing `config.toml`.

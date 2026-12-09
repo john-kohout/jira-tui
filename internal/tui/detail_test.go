@@ -267,7 +267,7 @@ func TestOverviewExpandsDescriptionByDefault(t *testing.T) {
 	}
 }
 
-func TestDetailFooterListsSectionNumbersAndFieldLetters(t *testing.T) {
+func TestDetailFooterListsSectionsAndFieldLetters(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
 	defer model.workers.Stop()
 	model.mode = modeDetail
@@ -277,7 +277,7 @@ func TestDetailFooterListsSectionNumbersAndFieldLetters(t *testing.T) {
 
 	footer := model.renderModelFooterHelp(model.browserLayout(model.width))
 
-	for _, want := range []string{"tab/1-5 section", ". actions", "a ai", "o open", "s/t/p/u edit"} {
+	for _, want := range []string{"tab section", ". actions", "a ai", "o open", "s/t/p/u edit"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("missing %q in %q", want, footer)
 		}
@@ -292,7 +292,7 @@ func TestDetailFooterKeepsSecondaryCopyActionsInHelp(t *testing.T) {
 
 	footer := model.renderFooterHelp(keyContextDetail, layout)
 
-	for _, want := range []string{"Ticket Detail", "esc back", "j/k scroll", "tab/1-9 section", ". actions", "a ai", "o open"} {
+	for _, want := range []string{"Ticket Detail", "esc back", "j/k scroll", "tab section", ". actions", "a ai", "o open"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("missing %q in %q", want, footer)
 		}
@@ -320,7 +320,7 @@ func TestDetailTabCyclesSectionsOnly(t *testing.T) {
 		t.Fatalf("initial target = %#v ok=%v", target, ok)
 	}
 	view := model.render()
-	if !strings.Contains(view, "Story") || !strings.Contains(view, "> 1 Overview") {
+	if !strings.Contains(view, "Story") || !strings.Contains(view, "> Overview") {
 		t.Fatalf("initial detail focus should expose overview: %q", view)
 	}
 
@@ -340,21 +340,88 @@ func TestDetailTabCyclesSectionsOnly(t *testing.T) {
 	}
 }
 
-func TestDetailNumberKeysJumpToVisibleSections(t *testing.T) {
+func TestDetailNumberKeysDoNotJumpSections(t *testing.T) {
 	model := newTicketDetailActionContractModel(t)
 
-	for key, want := range map[string]string{"1": "overview", "2": "workbench", "5": "hierarchy", "6": "links"} {
+	for _, key := range []string{"2", "5"} {
 		updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: key}))
-		if got := updated.(Model).focusedDetailTargetID(); got != want {
-			t.Fatalf("key %s focused %q, want %q", key, got, want)
+		if got := updated.(Model).focusedDetailTargetID(); got != "overview" {
+			t.Fatalf("key %s moved focus to %q", key, got)
 		}
 	}
-	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "9"}))
-	if got := updated.(Model).focusedDetailTargetID(); got != "overview" {
-		t.Fatalf("out-of-range number moved focus to %q", got)
+	if tabs := model.renderDetailTabs(160); strings.Contains(tabs, "1 Overview") {
+		t.Fatalf("tab bar should not number sections: %q", tabs)
 	}
-	if tabs := model.renderDetailTabs(160); !strings.Contains(tabs, "6 Links") {
-		t.Fatalf("tab bar should number sections: %q", tabs)
+}
+
+func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	press := func(m Model, key tea.Key) Model {
+		t.Helper()
+		updated, _ := m.Update(tea.KeyPressMsg(key))
+		return updated.(Model)
+	}
+	up := tea.Key{Code: tea.KeyUp}
+	down := tea.Key{Code: tea.KeyDown}
+	tab := tea.Key{Text: "tab", Code: tea.KeyTab}
+
+	next := press(model, up)
+	if !next.fieldsFocus || next.summaryFocus {
+		t.Fatalf("up at section top should focus the field row: fields=%v summary=%v", next.fieldsFocus, next.summaryFocus)
+	}
+	if footer := next.renderModelFooterHelp(next.browserLayout(next.width)); !strings.Contains(footer, "tab field") || !strings.Contains(footer, "enter edit") || !strings.Contains(footer, "↓ sections") {
+		t.Fatalf("field row footer = %q", footer)
+	}
+	for _, want := range []string{"priority", "assignee", "status"} {
+		next = press(next, tab)
+		if !next.detailFieldFocused(want) {
+			t.Fatalf("tab in field row should focus %s, selected=%d", want, next.selectedDetailField)
+		}
+	}
+	if got := next.focusedDetailTargetID(); got != "overview" {
+		t.Fatalf("tab in field row moved the section to %q", got)
+	}
+	next = press(next, tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
+	if !next.detailFieldFocused("assignee") {
+		t.Fatalf("shift+tab should wrap back to assignee, selected=%d", next.selectedDetailField)
+	}
+
+	title := press(next, up)
+	if !title.summaryFocus || title.fieldsFocus {
+		t.Fatalf("up from field row should focus the title: summary=%v fields=%v", title.summaryFocus, title.fieldsFocus)
+	}
+	if footer := title.renderModelFooterHelp(title.browserLayout(title.width)); !strings.Contains(footer, "↓ fields") {
+		t.Fatalf("title row footer = %q", footer)
+	}
+	back := press(press(title, down), down)
+	if back.summaryFocus || back.fieldsFocus {
+		t.Fatalf("down twice should return to sections: summary=%v fields=%v", back.summaryFocus, back.fieldsFocus)
+	}
+
+	escaped := press(next, tea.Key{Code: tea.KeyEsc})
+	if escaped.fieldsFocus || escaped.mode != modeDetail {
+		t.Fatalf("esc from field row should return to sections: fields=%v mode=%v", escaped.fieldsFocus, escaped.mode)
+	}
+}
+
+func TestDetailFieldRowEnterOpensFocusedPicker(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	model.fieldsFocus = true
+	model.selectedDetailField = 2
+
+	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "enter", Code: tea.KeyEnter}))
+	if !updated.(Model).assigneeFocus {
+		t.Fatal("enter on the focused Assignee field should open the assignee picker")
+	}
+}
+
+func TestDetailUpScrollsBeforeLeavingSection(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	model.detailOffset = 3
+
+	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyUp}))
+	if updated.(Model).fieldsFocus {
+		t.Fatal("up should scroll section content before moving to the field row")
 	}
 }
 
@@ -1699,7 +1766,7 @@ func TestDetailTabsUsePlainActiveMarker(t *testing.T) {
 
 	tabs := model.renderDetailTabs(100)
 
-	if !strings.Contains(tabs, "> 1 Overview") {
+	if !strings.Contains(tabs, "> Overview") {
 		t.Fatalf("active tab should use a plain selected marker: %q", tabs)
 	}
 	for _, want := range []string{"Comments", "Hierarchy"} {

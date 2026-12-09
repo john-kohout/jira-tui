@@ -211,6 +211,9 @@ func (m Model) renderModelFooterHelp(layout browserLayout) string {
 	if context == keyContextCreate {
 		bindings = m.createFooterBindings()
 	}
+	if context == keyContextSummary && m.summaryEditing {
+		bindings = bindings[:len(bindings)-1]
+	}
 	return m.renderFooterHelpWithBindings(context, bindings, layout)
 }
 
@@ -298,11 +301,6 @@ func plainBubbleHelpStyles() bubbleshelp.Styles {
 
 func (m Model) detailFooterBindings() []keyBinding {
 	base := footerBindings(keyContextDetail)
-	for index, binding := range base {
-		if binding.FooterKey == "tab/1-9" {
-			base[index].FooterKey = fmt.Sprintf("tab/1-%d", min(9, len(m.detailSections())))
-		}
-	}
 	base = append(base, keyBinding{Keys: []string{"s", "t", "p", "u"}, FooterKey: "s/t/p/u", Label: "edit", Group: "Issue", Footer: true})
 	section, ok := m.focusedDetailSection()
 	if !ok {

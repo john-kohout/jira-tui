@@ -37,6 +37,7 @@ const (
 	keyContextIssueLink      keyContext = "Issue Link"
 	keyContextWorklog        keyContext = "Worklog"
 	keyContextSummary        keyContext = "Summary"
+	keyContextFields         keyContext = "Fields"
 	keyContextComment        keyContext = "Add Comment"
 	keyContextMentionPicker  keyContext = "Mention Picker"
 	keyContextCommentConfirm keyContext = "Review Comment"
@@ -133,6 +134,8 @@ func activeKeyContext(m Model) keyContext {
 		return keyContextWorklog
 	case m.mode == modeDetail && m.summaryFocus:
 		return keyContextSummary
+	case m.mode == modeDetail && m.fieldsFocus:
+		return keyContextFields
 	case m.mode == modeDetail && m.hierarchyFocus:
 		return keyContextHierarchy
 	case m.mode == modeDetail && m.commentFocus:
@@ -193,6 +196,8 @@ func keyBindings(context keyContext) []keyBinding {
 		bindings = append(bindings, worklogBindings()...)
 	case keyContextSummary:
 		bindings = append(bindings, summaryBindings()...)
+	case keyContextFields:
+		bindings = append(bindings, fieldsRowBindings()...)
 	case keyContextComment:
 		bindings = append(bindings, commentBindings()...)
 	case keyContextMentionPicker:
@@ -339,10 +344,10 @@ func queryBindings() []keyBinding {
 func detailBindings() []keyBinding {
 	return []keyBinding{
 		{Keys: []string{"esc"}, Label: "back", Description: "Return to the issue table.", Group: "Navigation", Footer: true},
-		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "scroll", Description: "Scroll ticket detail content.", Group: "Navigation", Footer: true},
+		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "scroll", Description: "Scroll ticket detail content; up at the top moves to the field row.", Group: "Navigation", Footer: true},
 		{Keys: []string{"pgup", "pgdn", "space", "ctrl+b", "ctrl+f"}, FooterKey: "pgup/pgdn", Label: "page", Description: "Page through ticket detail content.", Group: "Navigation"},
 		{Keys: []string{"g", "G", "home", "end"}, FooterKey: "g/G", Label: "top/bottom", Description: "Jump to the top or bottom of ticket detail.", Group: "Navigation"},
-		{Keys: []string{"tab", "shift+tab", "1", "2", "3", "4", "5", "6", "7", "8", "9"}, FooterKey: "tab/1-9", Label: "section", Description: "Move to the next or previous section, or jump to one by its tab number.", Group: "Sections", Footer: true},
+		{Keys: []string{"tab", "shift+tab"}, FooterKey: "tab", Label: "section", Description: "Move to the next or previous section.", Group: "Sections", Footer: true},
 		{Keys: []string{"enter"}, Label: "select", Description: "Activate the focused ticket detail section.", Group: "Sections"},
 		{Keys: []string{"s"}, Label: "summary", Description: "Edit Summary.", Group: "Fields"},
 		{Keys: []string{"t"}, Label: "status", Description: "Change Status.", Group: "Fields"},
@@ -473,6 +478,16 @@ func summaryBindings() []keyBinding {
 	return []keyBinding{
 		{Keys: []string{"esc"}, Label: "leave", Description: "Leave summary focus or cancel summary editing.", Group: "Navigation", Footer: true},
 		{Keys: []string{"enter"}, Label: "edit/save", Description: "Edit the summary or save the summary draft.", Group: "Summary", Footer: true},
+		{Keys: []string{"down", "j"}, FooterKey: "↓", Label: "fields", Description: "Move down to the Status, Priority, and Assignee row.", Group: "Navigation", Footer: true},
+	}
+}
+
+func fieldsRowBindings() []keyBinding {
+	return []keyBinding{
+		{Keys: []string{"tab", "shift+tab"}, FooterKey: "tab", Label: "field", Description: "Move between Status, Priority, and Assignee.", Group: "Fields", Footer: true},
+		{Keys: []string{"enter"}, Label: "edit", Description: "Edit the focused field.", Group: "Fields", Footer: true},
+		{Keys: []string{"up", "k"}, FooterKey: "↑", Label: "title", Description: "Move up to the title.", Group: "Navigation", Footer: true},
+		{Keys: []string{"down", "j", "esc"}, FooterKey: "↓", Label: "sections", Description: "Move back down to the sections.", Group: "Navigation", Footer: true},
 	}
 }
 

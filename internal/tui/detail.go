@@ -727,8 +727,8 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 		updated = formatTime(detail.Updated)
 	}
 	parts := []string{
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned")), m.assigneeFocus),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.priorityFocus),
+		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned")), m.assigneeFocus || m.detailFieldFocused("assignee")),
+		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.priorityFocus || m.detailFieldFocused("priority")),
 		m.detailMetaPart("Updated", updated),
 	}
 	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail, "")...)
@@ -754,9 +754,9 @@ func (m Model) renderDetailControlStrip(width int) string {
 	detail, hasDetail := m.details[selected.Key]
 	display := m.displayIssueForDetail(selected, detail, hasDetail)
 	primary := []string{
-		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.transitionFocus),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.priorityFocus),
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.assigneeFocus),
+		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.transitionFocus || m.detailFieldFocused("status")),
+		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.priorityFocus || m.detailFieldFocused("priority")),
+		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.assigneeFocus || m.detailFieldFocused("assignee")),
 	}
 	secondary := []string{}
 	if hasDetail {
@@ -1207,8 +1207,8 @@ func (m Model) detailTabsLine(sections []detailSection, width int, compact bool)
 	if section, ok := m.focusedDetailSection(); ok {
 		focusedSectionID = section.ID
 	}
-	for index, section := range sections {
-		parts = append(parts, m.renderDetailTab(index+1, section, section.ID == focusedSectionID, compact))
+	for _, section := range sections {
+		parts = append(parts, m.renderDetailTab(section, section.ID == focusedSectionID, compact))
 	}
 	return strings.Join(parts, m.theme.Muted.Render("   "))
 }
@@ -1224,8 +1224,8 @@ func (m Model) detailTabsWrapped(sections []detailSection, width int) string {
 	if section, ok := m.focusedDetailSection(); ok {
 		focusedSectionID = section.ID
 	}
-	for index, section := range sections {
-		part := m.renderDetailTab(index+1, section, section.ID == focusedSectionID, true)
+	for _, section := range sections {
+		part := m.renderDetailTab(section, section.ID == focusedSectionID, true)
 		candidate := part
 		if current != "" {
 			candidate = current + separator + part
@@ -1243,13 +1243,10 @@ func (m Model) detailTabsWrapped(sections []detailSection, width int) string {
 	return strings.Join(rows, "\n")
 }
 
-func (m Model) renderDetailTab(number int, section detailSection, active bool, compact bool) string {
+func (m Model) renderDetailTab(section detailSection, active bool, compact bool) string {
 	label := section.Label
 	if compact {
 		label = section.Short
-	}
-	if number >= 1 && number <= 9 {
-		label = fmt.Sprintf("%d %s", number, label)
 	}
 	if section.Badge != "" {
 		label += " " + section.Badge
@@ -1268,6 +1265,7 @@ func (m *Model) moveDetailFocus(delta int) {
 	}
 	m.saveDetailSectionOffset()
 	m.detailFocus = (m.detailFocus + delta + len(targets)) % len(targets)
+	m.fieldsFocus = false
 	m.linkFocus = false
 	m.hierarchyFocus = false
 	m.actionFocus = false
@@ -2743,6 +2741,7 @@ func (m Model) startSummaryEditor() (Model, tea.Cmd) {
 	m.hierarchyFocus = false
 	m.actionFocus = false
 	m.transitionFocus = false
+	m.fieldsFocus = false
 	m.summaryFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
@@ -3251,23 +3250,45 @@ func (m Model) currentDetailLinks() []detailLink {
 	return detailLinks(detail)
 }
 
-// jumpDetailSectionNumber focuses the section at a 1-based tab position.
-func (m *Model) jumpDetailSectionNumber(value string) {
-	number := int(value[0] - '0')
-	sections := m.detailSections()
-	if number <= 0 || number > len(sections) {
-		return
+// detailFields lists the Fields row, in tab order.
+var detailFields = []string{"status", "priority", "assignee"}
+
+func (m *Model) moveDetailField(delta int) {
+	m.selectedDetailField = (m.selectedDetailField + delta + len(detailFields)) % len(detailFields)
+}
+
+func (m Model) detailFieldFocused(id string) bool {
+	return m.fieldsFocus && detailFields[clamp(m.selectedDetailField, 0, len(detailFields)-1)] == id
+}
+
+func (m Model) editFocusedDetailField() (Model, tea.Cmd) {
+	switch detailFields[clamp(m.selectedDetailField, 0, len(detailFields)-1)] {
+	case "priority":
+		return m.startPriorityEditor()
+	case "assignee":
+		return m.startAssigneePicker()
+	default:
+		return m.startStatusTransitionPicker()
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.commentFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.priorityFocus = false
-	m.assigneeFocus = false
-	m.summaryFocus = false
-	m.worklogListFocus = false
-	m.jumpDetailSection(sections[number-1].ID)
+}
+
+// detailSectionAtTop reports whether up should leave the section for the
+// Fields row: content is scrolled to the top and no list selection can move up.
+func (m Model) detailSectionAtTop() bool {
+	if m.detailOffset > 0 {
+		return false
+	}
+	switch {
+	case m.canUseLinkSelection():
+		return m.selectedLink <= 0
+	case m.canUseActionSelection():
+		return m.selectedAction <= 0
+	case m.canUseClaudeSelection():
+		return m.selectedClaudeAction <= 0
+	case m.canMoveHierarchySelection():
+		return m.selectedHierarchy <= 0
+	}
+	return true
 }
 
 func (m *Model) jumpDetailSection(title string) {
@@ -3277,6 +3298,7 @@ func (m *Model) jumpDetailSection(title string) {
 			continue
 		}
 		if strings.EqualFold(target.Label, title) || strings.EqualFold(target.ID, title) {
+			m.fieldsFocus = false
 			m.detailFocus = index
 			m.restoreDetailSectionOffset()
 			return

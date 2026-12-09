@@ -561,8 +561,10 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   version/date, parent, and estimate fields, and keeps unsupported editable fields as disabled,
   searchable rows with an `Unsupported` state and option-source context.
 - Focused ticket detail keeps editable fields out of the `tab` cycle: `tab` and `shift+tab` move
-  only between the sections shown as tabs, number keys jump to a section by its tab number, and
-  each field has its own letter (`s` Summary, `t` Status, `p` Priority, `u` Assignee).
+  only between the sections shown as tabs. `↑` at the top of a section focuses a field row where
+  `tab` cycles Status, Priority, and Assignee and `enter` edits; `↑` again focuses the title, and
+  `↓`/`esc` move back. Each field also has its own letter (`s` Summary, `t` Status, `p` Priority,
+  `u` Assignee).
 - Key bindings should prefer one clear semantic path per workflow. Conventional navigation aliases
   are acceptable when they mean the same thing, but unrelated keys should not duplicate the same
   action; `tab` owns section movement, `enter` acts on the focused section, and single-letter keys
@@ -633,7 +635,7 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
 - The ticket detail panel header separates issue identity, summary, focusable controls, and
   content-only tabs so navigation no longer competes with the ticket title.
 - The always-visible ticket detail footer is intentionally limited to primary actions (`esc`,
-  `j`/`k`, `tab/1-N`, `.`, `a`, `o`, and a compact `s/t/p/u edit` field hint); secondary section
+  `j`/`k`, `tab`, `.`, `a`, `o`, and a compact `s/t/p/u edit` field hint); secondary section
   jumps and copy actions remain in `? help`. When an interactive content section is selected but not yet
   activated, the footer swaps in the visible section commands, such as child or link selection and
   activation, and those keys operate on the visible section immediately.
@@ -660,7 +662,7 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   Priority editing, Labels editing, Components editing, status transitions, assignment, and
   parent-scoped subtask creation. Detail notices render as a distinct styled block instead of plain
   inline text.
-- Focused ticket detail supports section navigation with `tab`/`shift+tab`, `1-9` by tab number,
+- Focused ticket detail supports section navigation with `tab`/`shift+tab`,
   direct jumps to comments with `m`, hierarchy with `h`, and links with `l`.
 - Focused ticket detail supports selected issue actions: `o` opens the Jira issue URL, `c` copies
   the issue key, and `y` copies the issue URL when Links is not focused.

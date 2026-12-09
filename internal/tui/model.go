@@ -248,6 +248,8 @@ type createState struct {
 	issueLinkDeleteTarget        string
 	userSearchCache              *ttlcache.Cache[string, []jira.User]
 	summaryFocus                 bool
+	fieldsFocus                  bool
+	selectedDetailField          int
 	summaryEditing               bool
 	summaryDraft                 string
 	summaryDirty                 bool
@@ -1356,6 +1358,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.detailNotice = ""
 					return m, nil
 				}
+				if m.fieldsFocus {
+					m.fieldsFocus = false
+					return m, nil
+				}
 				if len(m.detailBackStack) > 0 {
 					return m.popDetailBackStack()
 				}
@@ -1371,6 +1377,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.issueLinkFocus = false
 				m.worklogFocus = false
 				m.summaryFocus = false
+				m.fieldsFocus = false
 				m.detailNotice = ""
 				m.resumeStandup()
 			}
@@ -1429,12 +1436,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "[", "shift+tab", "backtab":
+			if m.mode == modeDetail && m.fieldsFocus {
+				m.moveDetailField(-1)
+				return m, nil
+			}
 			if m.mode == modeDetail {
 				m.moveDetailFocus(-1)
 				return m, nil
 			}
 			return m.switchView(-1)
 		case "]", "tab":
+			if m.mode == modeDetail && m.fieldsFocus {
+				m.moveDetailField(1)
+				return m, nil
+			}
 			if m.mode == modeDetail {
 				m.moveDetailFocus(1)
 				return m, nil
@@ -1544,6 +1559,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.startCommentComposer()
 				return m, nil
 			}
+			if m.mode == modeDetail && m.fieldsFocus {
+				return m.editFocusedDetailField()
+			}
 			if m.mode == modeDetail {
 				return m.activateFocusedDetailTarget()
 			}
@@ -1551,6 +1569,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.mode = modeDetail
 				m.resetDetailScroll()
 				m.detailFocus = 0
+				m.fieldsFocus = false
+				m.summaryFocus = false
 				m.detailBackStack = nil
 				m.linkFocus = false
 				m.detailNotice = ""
@@ -1600,6 +1620,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				if m.commentFocus {
 					m.moveSelectedComment(-1)
+					return m, nil
+				}
+				if m.summaryFocus {
+					return m, nil
+				}
+				if m.fieldsFocus {
+					m.fieldsFocus = false
+					m.summaryFocus = true
+					return m, nil
+				}
+				if m.detailSectionAtTop() {
+					m.fieldsFocus = true
 					return m, nil
 				}
 				if m.canUseLinkSelection() {
@@ -1667,6 +1699,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				if m.commentFocus {
 					m.moveSelectedComment(1)
+					return m, nil
+				}
+				if m.summaryFocus {
+					m.summaryFocus = false
+					m.fieldsFocus = true
+					return m, nil
+				}
+				if m.fieldsFocus {
+					m.fieldsFocus = false
 					return m, nil
 				}
 				if m.canUseLinkSelection() {
@@ -1818,12 +1859,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			if m.mode == modeDetail && m.linkFocus {
+			if m.mode == modeDetail && (m.linkFocus || m.canUseLinkSelection()) {
 				m.selectDetailLinkNumber(msg.String())
-				return m, nil
-			}
-			if m.mode == modeDetail {
-				m.jumpDetailSectionNumber(msg.String())
 				return m, nil
 			}
 		}
