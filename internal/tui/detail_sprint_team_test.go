@@ -2,10 +2,13 @@ package tui
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jcharette/jira-tui/internal/cache"
 	"github.com/jcharette/jira-tui/internal/jira"
 	"github.com/jcharette/jira-tui/internal/worker"
 )
@@ -316,5 +319,52 @@ func TestFocusedTeamFieldOpensTeamEditorAndPatchesHeader(t *testing.T) {
 	}
 	if strip := done.renderDetailControlStrip(200); !strings.Contains(strip, "Team Payments ▾") {
 		t.Fatalf("control strip %q should show the saved team", strip)
+	}
+}
+
+// A sprint move must reload the ticket even when its detail was fetched
+// moments ago and also sits in the persisted view cache. Before the fix the
+// handler dropped only the in-memory copy, the persisted copy hydrated back as
+// fresh, no reload was sent, and the header kept the old sprint.
+func TestSprintMoveReloadsDetailEvenWhenPersistedCopyIsFresh(t *testing.T) {
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.sqlite"))
+	if err != nil {
+		t.Fatalf("open cache: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	model := NewModel(&fakeIssueSearcher{}, "project = ABC", WithActiveViewStore(store, "test"))
+	t.Cleanup(model.workers.Stop)
+	model.mode = modeDetail
+	model.width = 200
+	model.height = 34
+	detail := jira.IssueDetail{
+		Issue:       jira.Issue{Key: "ABC-1"},
+		Sprint:      jira.IssueSprint{ID: 300, Name: "Platform Sprint 24", State: "active"},
+		SprintKnown: true,
+	}
+	model.issues = []jira.Issue{detail.Issue}
+	model.cacheIssueDetail("ABC-1", detail, time.Now())
+	model.defaultBoardID = 100
+	model.planningSprints = map[int][]jira.Sprint{100: {
+		{ID: 300, BoardID: 100, Name: "Platform Sprint 24", State: "active"},
+		{ID: 301, BoardID: 100, Name: "Platform Sprint 25", State: "future"},
+	}}
+	model.sprintFocus = true
+	model.selectedSprint = 1
+
+	next, cmd := pressEnter(t, model)
+	if cmd == nil || !next.sprintSubmitting || next.sprintSubmit.ID != 301 {
+		t.Fatalf("sprint submit state submitting=%v sprint=%d cmd=%v", next.sprintSubmitting, next.sprintSubmit.ID, cmd != nil)
+	}
+	done, reload := next.handleMoveIssuesToSprintResult(worker.Result{
+		ID:                 next.activeSprintReqID,
+		Kind:               worker.KindMoveIssuesToSprint,
+		MoveIssuesToSprint: &worker.MoveIssuesToSprintResult{Sprint: jira.Sprint{ID: 301, Name: "Platform Sprint 25"}, IssueKeys: []string{"ABC-1"}},
+	})
+	if reload == nil || !done.detailLoading || done.detailRequestKey != "ABC-1" {
+		t.Fatalf("sprint move should reload ABC-1 detail: loading=%v key=%q cmd=%v", done.detailLoading, done.detailRequestKey, reload != nil)
+	}
+	if done.isIssueDetailFresh("ABC-1") {
+		t.Fatal("cached ABC-1 detail should be stale after a sprint move")
 	}
 }
