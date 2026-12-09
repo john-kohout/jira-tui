@@ -611,9 +611,7 @@ type remainingState struct {
 	savedViewWriter                   SavedViewWriter
 	savedViewsWriter                  SavedViewsWriter
 	boardFilterResolver               BoardFilterResolver
-	builtInViewScope                  config.ViewScope
-	builtInViewScopeKnown             bool
-	builtInViewUpdateDismissed        bool
+	sprintViewJQL                     string
 	diagnosticSink                    diagnosticSink
 	diagnosticLogPath                 string
 }
@@ -967,7 +965,7 @@ func (m Model) Init() tea.Cmd {
 		m = next
 		cmds = append(cmds, planningCmd)
 	}
-	if cmd := m.checkBuiltInViewsCmd(); cmd != nil {
+	if cmd := m.checkSprintViewCmd(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
 	return tea.Batch(cmds...)
@@ -980,8 +978,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.ensureSelectionVisible(m.browserLayout(msg.Width).rows)
 		return m, nil
-	case builtInViewScopeMsg:
-		return m.handleBuiltInViewScope(msg)
+	case sprintViewUpdateMsg:
+		m.sprintViewJQL = msg.jql
+		return m, nil
 	case refreshTickMsg:
 		var cmd tea.Cmd
 		if !m.loading && !m.refreshing {

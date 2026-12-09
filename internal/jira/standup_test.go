@@ -284,7 +284,7 @@ func TestGetBoardColumnsKeepsBoardOrderAndMappedStatuses(t *testing.T) {
 
 func TestGetBoardFilterIDReadsBoardConfiguration(t *testing.T) {
 	rest := &routedRESTConnector{routes: []restRoute{
-		{match: "rest/agile/1.0/board/100/configuration", body: `{"id": 100, "filter": {"id": "4242", "self": "x"}}`},
+		{match: "rest/agile/1.0/board/100/configuration", body: `{"id": 100, "filter": {"id": "4242"}}`},
 		{match: "rest/agile/1.0/board/200/configuration", body: `{"id": 200}`},
 	}}
 	client := &Client{rest: rest}

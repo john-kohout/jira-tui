@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	model "github.com/ctreminiom/go-atlassian/v2/pkg/infra/models"
-	"github.com/jcharette/jira-tui/internal/config"
 )
 
 // standupMaxPages bounds the paged standup search so a misconfigured JQL
@@ -21,6 +21,8 @@ const standupMaxPages = 10
 // changelogTailPageSize is how many of the newest changelog entries are
 // fetched when a search result's embedded changelog was truncated.
 const changelogTailPageSize = 100
+
+var customFieldIDPattern = regexp.MustCompile(`^customfield_(\d+)$`)
 
 // StandupIssue is an active-sprint ticket with the extra signals the standup
 // screen needs: status ID and category, last update, Flagged state, open
@@ -96,7 +98,19 @@ type changelogPageResponse struct {
 // of a custom field. Numeric IDs (select-list option IDs) are compared
 // unquoted; anything else (such as Atlassian Team UUIDs) is quoted.
 func TeamClauseJQL(fieldID string, teamID string) string {
-	return config.TeamClauseJQL(fieldID, teamID)
+	fieldID = strings.TrimSpace(fieldID)
+	teamID = strings.TrimSpace(teamID)
+	if fieldID == "" || teamID == "" {
+		return ""
+	}
+	field := fieldID
+	if match := customFieldIDPattern.FindStringSubmatch(fieldID); match != nil {
+		field = "cf[" + match[1] + "]"
+	}
+	if _, err := strconv.Atoi(teamID); err == nil {
+		return field + " = " + teamID
+	}
+	return field + ` = "` + strings.ReplaceAll(teamID, `"`, `\"`) + `"`
 }
 
 // SearchStandupIssues runs one paged JQL search with the changelog expanded
@@ -200,8 +214,6 @@ func (c *Client) GetBoardColumns(ctx context.Context, boardID int) ([]BoardColum
 	return columns, nil
 }
 
-// GetBoardFilterID returns the ID of the saved filter that selects a board's
-// issues, from the board's configuration.
 func (c *Client) GetBoardFilterID(ctx context.Context, boardID int) (int, error) {
 	if boardID <= 0 {
 		return 0, fmt.Errorf("get jira board filter: missing board ID")

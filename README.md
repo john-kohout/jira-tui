@@ -150,10 +150,7 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 ### Browse And Triage
 
 - Saved views for assigned work, created/reported work, project open work, current sprint, watched
-  issues, and epics. With a team set (`default_team_field_id` and `default_team_id`), new
-  views filter Current Sprint on the team field instead of the whole project. With
-  `queries.default_board_id` set, the TUI offers to switch Current Sprint to that board's filter.
-  Whenever a team is set, a My Team view lists the team's open tickets.
+  issues, and epics.
 - `L` switches local layouts: Lanes, Table, Workbench, Planning where sprint metadata is useful,
   and Backlog, which groups the view by sprint like Jira's board backlog.
 - `f` toggles the local active-ticket filter without changing JQL or cached issue data.
@@ -168,10 +165,9 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 - Recent direct and AI-generated queries can be rerun or copied back into the editor.
 - `v` saves the current query as a named view from inside the app.
 - Saved views can be renamed, reordered, deleted, and configured for automatic child loading.
-- Saved views that still hold an older built-in view's exact name and JQL can be updated to the
-  board/team-scoped form: the header shows `view update`, and `u` in the query screen's Views tab
-  applies it (`x` declines for the session). The config file is never rewritten without that
-  confirmation, and edited views are never touched.
+- If the Current Sprint view still has its original project-wide JQL, the header offers to scope it
+  to `queries.default_board_id`'s filter, or to the default team when no board is set; `u` in the
+  query screen's Views tab applies it. Edited views are never changed.
 
 ### Read And Act On Tickets
 

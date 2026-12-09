@@ -40,11 +40,9 @@ type Model struct {
 	testStatus  string
 	testDetails string
 
-	// The saved views and scope the editor was opened with. The editor has
-	// no view fields, so saving keeps these views as they are.
 	views      []config.IssueView
 	activeView string
-	viewScope  config.ViewScope
+	project    string
 }
 
 type field struct {
@@ -167,9 +165,9 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 		},
 		problems:   problems,
 		theme:      ui.NewTheme(cfg.Theme),
-		views:      append([]config.IssueView(nil), cfg.Views...),
+		views:      cfg.Views,
 		activeView: cfg.ActiveView,
-		viewScope:  config.ViewScopeFromConfig(cfg),
+		project:    cfg.DefaultProject,
 	}
 }
 
@@ -941,37 +939,32 @@ func (m Model) configFromFields() (config.Config, error) {
 	if cfg.DefaultJQL == "" || cfg.DefaultJQL == config.Defaults().DefaultJQL {
 		cfg.DefaultJQL = config.DefaultJQLForProject(cfg.DefaultProject)
 	}
-	cfg.Views, cfg.ActiveView = m.viewsForSave(cfg)
+	cfg.Views, cfg.ActiveView = m.viewsForSave(cfg.DefaultProject)
 	return cfg, config.Validate(cfg)
 }
 
-// viewsForSave keeps the saved views the editor was opened with. Views are
-// generated only when there are none, or when the default project or an
-// already set team changed and every view is still an unedited built-in for
-// the old scope, so no user-written view is ever lost. Adding a team where
-// there was none is left to the TUI's view update offer.
-func (m Model) viewsForSave(cfg config.Config) ([]config.IssueView, string) {
-	next := config.ViewScopeFromConfig(cfg)
-	oldTeam := config.TeamClauseJQL(m.viewScope.TeamFieldID, m.viewScope.TeamID)
-	scopeChanged := !strings.EqualFold(strings.TrimSpace(next.Project), strings.TrimSpace(m.viewScope.Project)) ||
-		(oldTeam != "" && oldTeam != config.TeamClauseJQL(next.TeamFieldID, next.TeamID))
-	if len(m.views) > 0 && (!scopeChanged || !m.allViewsAreBuiltIn()) {
-		return append([]config.IssueView(nil), m.views...), m.activeView
+// viewsForSave keeps the user's saved views; the editor has no view fields.
+// On a project change only views still identical to the old project's
+// defaults move to the new project.
+func (m Model) viewsForSave(project string) ([]config.IssueView, string) {
+	defaults := config.DefaultViews(project)
+	if len(m.views) == 0 {
+		if len(defaults) == 0 {
+			return nil, ""
+		}
+		return defaults, defaults[0].Name
 	}
-	views := config.BuiltInViews(next)
-	if len(views) == 0 {
-		return nil, ""
-	}
-	return views, views[0].Name
-}
-
-func (m Model) allViewsAreBuiltIn() bool {
-	for _, view := range m.views {
-		if !config.MatchesBuiltInView(view, m.viewScope) {
-			return false
+	views := append([]config.IssueView(nil), m.views...)
+	if project != m.project {
+		for i, old := range config.DefaultViews(m.project) {
+			for j := range views {
+				if views[j] == old && i < len(defaults) {
+					views[j] = defaults[i]
+				}
+			}
 		}
 	}
-	return true
+	return views, m.activeView
 }
 
 func (m Model) itemsForSection() []field {

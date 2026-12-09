@@ -609,61 +609,26 @@ func savedViewsTestConfig(views []config.IssueView, active string) config.Config
 	return cfg
 }
 
-func TestConfigEditorSaveKeepsEditedSavedViews(t *testing.T) {
+func TestConfigEditorSaveKeepsSavedViews(t *testing.T) {
 	views := []config.IssueView{
-		{Name: "Mine", JQL: "assignee = currentUser() ORDER BY updated DESC"},
-		{Name: "Current Sprint", JQL: "project = ABC AND sprint in openSprints() AND assignee = currentUser()"},
-		{Name: "Epics", JQL: "issuetype = Epic", IncludeChildren: true},
+		{Name: "Mine", JQL: "assignee = currentUser()"},
+		{Name: "Current Sprint", JQL: "filter = 4242 AND sprint in openSprints()"},
 	}
-	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Epics"), nil)
-	setFieldForTest(&model, "Default Team Field ID", "customfield_10001")
-	setFieldForTest(&model, "Default Team ID", "17")
-	setFieldForTest(&model, "Default Project", "XYZ")
-
-	cfg, err := model.Config()
-	if err != nil {
-		t.Fatalf("Config() error = %v", err)
-	}
-	if !reflect.DeepEqual(cfg.Views, views) || cfg.ActiveView != "Epics" {
-		t.Fatalf("saved views = %#v active = %q, want the opened views unchanged", cfg.Views, cfg.ActiveView)
-	}
-}
-
-func TestConfigEditorSaveKeepsUneditedBuiltInsWhenProjectIsUnchanged(t *testing.T) {
-	views := config.DefaultViews("ABC")
-	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Watching"), nil)
-	setFieldForTest(&model, "Default Team Field ID", "customfield_10001")
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Current Sprint"), nil)
 	setFieldForTest(&model, "Default Team ID", "17")
 
 	cfg, err := model.Config()
 	if err != nil {
 		t.Fatalf("Config() error = %v", err)
 	}
-	if !reflect.DeepEqual(cfg.Views, views) || cfg.ActiveView != "Watching" {
-		t.Fatalf("saving settings must not rewrite saved views silently: %#v", cfg.Views)
+	if !reflect.DeepEqual(cfg.Views, views) || cfg.ActiveView != "Current Sprint" {
+		t.Fatalf("views = %#v active = %q, want them unchanged", cfg.Views, cfg.ActiveView)
 	}
 }
 
-func TestConfigEditorRegeneratesUneditedBuiltInsForANewProject(t *testing.T) {
-	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(config.DefaultViews("ABC"), "Assigned"), nil)
-	setFieldForTest(&model, "Default Project", "XYZ")
-
-	cfg, err := model.Config()
-	if err != nil {
-		t.Fatalf("Config() error = %v", err)
-	}
-	if !reflect.DeepEqual(cfg.Views, config.DefaultViews("XYZ")) || cfg.ActiveView != "Assigned" {
-		t.Fatalf("views = %#v active = %q, want the XYZ built-ins", cfg.Views, cfg.ActiveView)
-	}
-}
-
-func TestConfigEditorRegeneratesBoardScopedBuiltInsForANewProject(t *testing.T) {
+func TestConfigEditorProjectChangeMovesOnlyUneditedDefaults(t *testing.T) {
 	views := config.DefaultViews("ABC")
-	for i := range views {
-		if views[i].Name == "Current Sprint" {
-			views[i].JQL = "filter = 4242 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC"
-		}
-	}
+	views[0].JQL = "project = ABC AND assignee = currentUser()"
 	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Assigned"), nil)
 	setFieldForTest(&model, "Default Project", "XYZ")
 
@@ -671,42 +636,9 @@ func TestConfigEditorRegeneratesBoardScopedBuiltInsForANewProject(t *testing.T) 
 	if err != nil {
 		t.Fatalf("Config() error = %v", err)
 	}
-	for _, view := range cfg.Views {
-		if strings.Contains(view.JQL, "ABC") || strings.Contains(view.JQL, "filter = 4242") {
-			t.Fatalf("view %q kept the old scope: %q", view.Name, view.JQL)
-		}
-		if view.Name == "Current Sprint" && view.JQL != "project = XYZ AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC" {
-			t.Fatalf("Current Sprint = %q", view.JQL)
-		}
-	}
-}
-
-func TestConfigEditorRegeneratesTeamScopedBuiltInsForANewTeam(t *testing.T) {
-	cfg := savedViewsTestConfig(nil, "Assigned")
-	cfg.DefaultTeamFieldID = "customfield_10001"
-	cfg.DefaultTeamID = "17"
-	cfg.Views = config.BuiltInViews(config.ViewScopeFromConfig(cfg))
-	model := NewModel("/tmp/jira.toml", cfg, nil)
-	setFieldForTest(&model, "Default Team ID", "18")
-
-	saved, err := model.Config()
-	if err != nil {
-		t.Fatalf("Config() error = %v", err)
-	}
-	want := map[string]string{
-		"Current Sprint": "project = ABC AND cf[10001] = 18 AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC",
-		"My Team":        "project = ABC AND cf[10001] = 18 AND resolution = Unresolved ORDER BY updated DESC",
-	}
-	for _, view := range saved.Views {
-		if strings.Contains(view.JQL, "= 17") {
-			t.Fatalf("view %q kept the old team: %q", view.Name, view.JQL)
-		}
-		if jql, ok := want[view.Name]; ok && view.JQL != jql {
-			t.Fatalf("%s = %q, want %q", view.Name, view.JQL, jql)
-		}
-		delete(want, view.Name)
-	}
-	if len(want) != 0 {
-		t.Fatalf("missing views: %v", want)
+	want := config.DefaultViews("XYZ")
+	want[0] = views[0]
+	if !reflect.DeepEqual(cfg.Views, want) {
+		t.Fatalf("views = %#v, want %#v", cfg.Views, want)
 	}
 }

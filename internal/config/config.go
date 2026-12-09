@@ -1067,12 +1067,46 @@ func DefaultJQLForProject(project string) string {
 	return fmt.Sprintf("project = %s AND assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC", strings.TrimSpace(project))
 }
 
+func DefaultViews(project string) []IssueView {
+	project = strings.TrimSpace(project)
+	if project == "" {
+		return nil
+	}
+	return []IssueView{
+		{
+			Name: "Assigned",
+			JQL:  fmt.Sprintf("project = %s AND assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC", project),
+		},
+		{
+			Name: "Created/Reported",
+			JQL:  fmt.Sprintf("project = %s AND (creator = currentUser() OR reporter = currentUser()) AND resolution = Unresolved ORDER BY updated DESC", project),
+		},
+		{
+			Name: "Project Open",
+			JQL:  fmt.Sprintf("project = %s AND resolution = Unresolved ORDER BY updated DESC", project),
+		},
+		{
+			Name: "Current Sprint",
+			JQL:  fmt.Sprintf("project = %s AND sprint in openSprints() AND resolution = Unresolved ORDER BY assignee ASC, status ASC, priority DESC", project),
+		},
+		{
+			Name: "Watching",
+			JQL:  fmt.Sprintf("project = %s AND watcher = currentUser() AND resolution = Unresolved ORDER BY updated DESC", project),
+		},
+		{
+			Name:            "Epics",
+			JQL:             fmt.Sprintf("project = %s AND issuetype = Epic AND resolution = Unresolved ORDER BY updated DESC", project),
+			IncludeChildren: true,
+		},
+	}
+}
+
 func ensureViews(cfg *Config) {
 	if cfg.DefaultProject != "" && (cfg.DefaultJQL == "" || cfg.DefaultJQL == defaultJQL) {
 		cfg.DefaultJQL = DefaultJQLForProject(cfg.DefaultProject)
 	}
 	if len(cfg.Views) == 0 {
-		cfg.Views = BuiltInViews(ViewScopeFromConfig(*cfg))
+		cfg.Views = DefaultViews(cfg.DefaultProject)
 	}
 	if cfg.ActiveView == "" && len(cfg.Views) > 0 {
 		cfg.ActiveView = cfg.Views[0].Name
