@@ -13,8 +13,8 @@ All notable changes to this project should be recorded here.
   Backlog (remove from sprint), starts on the ticket's current sprint (or on no row when that
   sprint is unknown or not listed), and loads sprints from any view. Team edits the configured team
   field with its Jira options.
-- Added an offer to scope an unedited Current Sprint view to the default board's filter, or the
-  default team, instead of every open sprint in the project.
+- Added an offer in the query screen's Views tab (`u`) to scope an unedited Current Sprint view to
+  the default board's filter, or the default team, instead of every open sprint in the project.
 - Fixed `jira config` saves replacing every saved view with the defaults.
 - Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
 - The Standup screen shows backlog tickets by default: tickets not in an active sprint that are in

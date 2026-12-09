@@ -165,9 +165,9 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 - Recent direct and AI-generated queries can be rerun or copied back into the editor.
 - `v` saves the current query as a named view from inside the app.
 - Saved views can be renamed, reordered, deleted, and configured for automatic child loading.
-- If the Current Sprint view still has its original project-wide JQL, the header offers to scope it
-  to `queries.default_board_id`'s filter, or to the default team when no board is set; `u` in the
-  query screen's Views tab applies it. Edited views are never changed.
+- If the Current Sprint view still has its original project-wide JQL, the query screen's Views tab
+  offers to scope it to `queries.default_board_id`'s filter, or to the default team when no board
+  is set; `u` there applies it. Edited views are never changed.
 
 ### Read And Act On Tickets
 
