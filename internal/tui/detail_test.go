@@ -415,6 +415,56 @@ func TestDetailFieldRowEnterOpensFocusedPicker(t *testing.T) {
 	}
 }
 
+func TestDetailStatusKeyClosesOpenPriorityPicker(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	selected, _ := model.selectedIssue()
+	model.transitions = map[string][]jira.Transition{
+		selected.Key: {{ID: "21", Name: "Start Progress", ToStatus: "In Progress"}},
+	}
+	press := func(m Model, key tea.Key) Model {
+		t.Helper()
+		updated, _ := m.Update(tea.KeyPressMsg(key))
+		return updated.(Model)
+	}
+
+	priority := press(model, tea.Key{Text: "p", Code: 'p'})
+	if !priority.priorityFocus {
+		t.Fatal("p should open the priority picker")
+	}
+	status := press(priority, tea.Key{Text: "t", Code: 't'})
+	if !status.transitionFocus || status.priorityFocus {
+		t.Fatalf("t should replace the priority picker with the status picker: transition=%v priority=%v", status.transitionFocus, status.priorityFocus)
+	}
+
+	title := press(press(model, tea.Key{Code: tea.KeyUp}), tea.Key{Code: tea.KeyUp})
+	if !title.summaryFocus {
+		t.Fatal("up twice should focus the title row")
+	}
+	fromTitle := press(title, tea.Key{Text: "t", Code: 't'})
+	if !fromTitle.transitionFocus || fromTitle.summaryFocus {
+		t.Fatalf("t from the title row should leave only the status picker focused: transition=%v summary=%v", fromTitle.transitionFocus, fromTitle.summaryFocus)
+	}
+}
+
+func TestDetailFieldRowHighlightYieldsToOpenPicker(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	selected, _ := model.selectedIssue()
+	model.transitions = map[string][]jira.Transition{
+		selected.Key: {{ID: "21", Name: "Start Progress", ToStatus: "In Progress"}},
+	}
+	model.fieldsFocus = true
+	model.selectedDetailField = 1
+
+	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "t", Code: 't'}))
+	got := updated.(Model)
+	if !got.transitionFocus {
+		t.Fatal("t should open the status picker")
+	}
+	if got.detailFieldFocused("priority") {
+		t.Fatal("priority stayed highlighted from the field row while the status picker was open")
+	}
+}
+
 func TestDetailFieldRowTabInsideOpenPickerLeavesFieldSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

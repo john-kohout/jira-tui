@@ -1904,6 +1904,9 @@ func (m Model) startStatusTransitionPicker() (Model, tea.Cmd) {
 	m.linkFocus = false
 	m.hierarchyFocus = false
 	m.actionFocus = false
+	m.priorityFocus = false
+	m.summaryFocus = false
+	m.labelsFocus = false
 	m.jumpDetailSection("Status")
 	m.hydrateIssueTransitions(selected.Key)
 	if transitions := m.transitions[selected.Key]; len(transitions) > 0 {
@@ -3258,7 +3261,7 @@ func (m *Model) moveDetailField(delta int) {
 }
 
 func (m Model) detailFieldFocused(id string) bool {
-	return m.fieldsFocus && detailFields[clamp(m.selectedDetailField, 0, len(detailFields)-1)] == id
+	return m.fieldsFocus && !m.transitionFocus && !m.priorityFocus && !m.assigneeFocus && detailFields[clamp(m.selectedDetailField, 0, len(detailFields)-1)] == id
 }
 
 func (m Model) editFocusedDetailField() (Model, tea.Cmd) {
