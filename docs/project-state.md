@@ -131,19 +131,6 @@ Diagnostics records the Agile read family. Sprint ticket actions reuse this Agil
 add the selected issue to an active or future sprint through Jira Agile APIs. Set
 `queries.default_board_id` to scope Sprint Actions when a project has multiple boards.
 
-The Planning layout also loads sprint planning data in a background worker: the story point field
-is discovered from the board's estimation configuration, falling back to the Jira field list, and
-each open sprint's issues are read from the Agile sprint issue endpoint (bounded to six sprints and
-500 issues per sprint). The configured board's sprints load first even when the project board list
-does not include it. The panel shows committed points, issue counts, a per-assignee breakdown for
-the planned sprint, and committed vs `queries.sprint_capacity_points` with an over-capacity warning.
-Sprint writes (close the active sprint, start a future sprint, edit a goal) are scoped to
-`queries.default_board_id`, run through the worker pool as one `sprint_write` request, and are only
-submitted from a review screen after `y`. Closing first moves incomplete non-sub-task issues to the
-next future sprint or the backlog in batches of 50, then marks the sprint closed. Agile 401/403
-responses surface as a Manage Sprints permission message, and Diagnostics records only the action,
-sprint ID, and counts.
-
 Diagnostics also mirrors sanitized background activity to a bounded persistent JSONL log in the OS
 user cache directory, for example `~/Library/Caches/jira-tui/diagnostics.jsonl` on macOS. The
 Diagnostics overlay shows the active log path. The log is intended for bug reports and records
