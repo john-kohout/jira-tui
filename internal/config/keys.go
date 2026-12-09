@@ -43,6 +43,7 @@ var reservedKeys = map[string]bool{
 	"ctrl+l":        true,
 	"ctrl+m":        true,
 	"ctrl+n":        true,
+	"ctrl+o":        true,
 	"ctrl+p":        true,
 	"ctrl+r":        true,
 	"ctrl+space":    true,
@@ -92,7 +93,7 @@ func functionKey(key string) bool {
 
 // ValidateSubmitKey reports an error when the submit key is empty, types
 // text, or collides with a fixed binding. The key must be written the way
-// Bubble Tea reports it, for example ctrl+o, alt+s, or f2.
+// Bubble Tea reports it, for example ctrl+q, alt+s, or f2.
 func ValidateSubmitKey(key string) error {
 	if key == "" {
 		return fmt.Errorf("keys submit is required")

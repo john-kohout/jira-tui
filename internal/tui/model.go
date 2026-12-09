@@ -1038,6 +1038,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case linkActionMsg:
 		m.detailNotice = linkActionNotice(msg)
+		m = m.mirrorDetailNoticeToToast()
 		return m, nil
 	case workSubmittedMsg:
 		m.recordWorkerSubmitted(msg.kind, msg.id, msg.key)
@@ -1438,6 +1439,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "O":
 			if m.mode == modeTable {
 				m.switchSort(-1)
+			}
+		case "ctrl+o":
+			if m.mode == modeTable || m.mode == modeDetail {
+				return m.copySelectedIssueURL()
 			}
 		case "y":
 			if m.mode == modeDetail && m.linkFocus {

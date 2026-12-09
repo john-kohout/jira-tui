@@ -11,6 +11,7 @@ Press `?` in the app for context-aware help. This page explains the main keys by
 | `esc` | Back or cancel |
 | `ctrl+d` | Open Diagnostics |
 | `ctrl+n` | Open Notifications |
+| `ctrl+o` | Copy the selected ticket URL (issue list, ticket detail, Standup) |
 | `B` | Open bug report composer |
 | `ctrl+s` | Submit; rebind with `[keys] submit` in `jira config` |
 
@@ -56,7 +57,7 @@ active Jira query or saved view.
 | `p` | Edit Priority |
 | `o` | Open Jira issue URL |
 | `c` | Copy Jira issue key |
-| `y` | Copy Jira issue URL |
+| `y`, `ctrl+o` | Copy Jira issue URL |
 | `n` | Create ticket or subtask from context |
 | `T` | Create toil ticket |
 | `a` | Open AI/Claude actions when enabled |

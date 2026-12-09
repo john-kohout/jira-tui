@@ -274,6 +274,7 @@ func tableBindings() []keyBinding {
 		{Keys: []string{"enter"}, Label: "open", Description: "Open focused ticket detail.", Group: "Issue", Footer: true},
 		{Keys: []string{"n"}, Label: "new", Description: "Create a new Jira ticket.", Group: "Issue"},
 		{Keys: []string{"T"}, Label: "toil", Description: "Create a quick toil ticket and log time.", Group: "Issue"},
+		{Keys: []string{"ctrl+o"}, Label: "copy url", Description: "Copy the selected issue URL.", Group: "Issue"},
 		{Keys: []string{"z"}, Label: "collapse", Description: "Collapse or expand the selected issue subtree.", Group: "Issue"},
 		{Keys: []string{"x"}, Label: "children", Description: "Load open child issues for the selected parent.", Group: "Issue"},
 		{Keys: []string{"X"}, Label: "all children", Description: "Load all child issues for the selected parent, including resolved issues.", Group: "Issue"},
@@ -296,6 +297,7 @@ func standupBindings() []keyBinding {
 		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Select a ticket in the column.", Group: "Standup", Footer: true},
 		{Keys: []string{"s"}, Label: "shuffle", Description: "Shuffle the order of people.", Group: "Standup", Footer: true},
 		{Keys: []string{"enter"}, Label: "open", Description: "Open the selected ticket detail.", Group: "Standup", Footer: true},
+		{Keys: []string{"ctrl+o"}, Label: "copy url", Description: "Copy the selected ticket URL.", Group: "Standup"},
 		{Keys: []string{"r"}, Label: "refresh", Description: "Reload the standup from Jira.", Group: "Standup", Footer: true},
 		{Keys: []string{"esc"}, Label: "back", Description: "Return to the issue list.", Group: "Standup", Footer: true},
 	}
@@ -334,7 +336,7 @@ func detailBindings() []keyBinding {
 		{Keys: []string{"s"}, Label: "summary", Description: "Focus the Summary field for metadata-backed editing.", Group: "Fields"},
 		{Keys: []string{"p"}, Label: "priority", Description: "Edit Priority with Jira edit metadata.", Group: "Fields"},
 		{Keys: []string{"c"}, Label: "key", Description: "Copy the selected issue key.", Group: "Issue"},
-		{Keys: []string{"y"}, Label: "url", Description: "Copy the selected issue URL.", Group: "Issue"},
+		{Keys: []string{"y", "ctrl+o"}, FooterKey: "y", Label: "url", Description: "Copy the selected issue URL.", Group: "Issue"},
 		{Keys: []string{"r"}, Label: "refresh", Description: "Refresh the active issue view.", Group: "Global"},
 	}
 }

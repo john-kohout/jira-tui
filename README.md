@@ -275,6 +275,7 @@ For a fuller reference grouped by screen, see [docs/keyboard.md](docs/keyboard.m
 | `o`, `O` | Sort forward or backward |
 | `ctrl+d` | Diagnostics |
 | `ctrl+n` | Notifications |
+| `ctrl+o` | Copy the selected ticket URL |
 | `B` | Report a bug |
 | `?` | Contextual keyboard help |
 | `q`, `ctrl+c` | Quit outside focused editors and modals |

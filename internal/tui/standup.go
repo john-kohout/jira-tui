@@ -244,6 +244,12 @@ func (m Model) updateStandup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.startStandupLoad()
 	case "enter":
 		return m.openSelectedStandupIssue()
+	case "ctrl+o":
+		item, ok := m.standupSelectedItem()
+		if !ok {
+			return m, nil
+		}
+		return m.copyIssueURL(item.Issue.Issue)
 	}
 	return m, nil
 }
