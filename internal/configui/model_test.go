@@ -642,3 +642,22 @@ func TestConfigEditorProjectChangeMovesOnlyUneditedDefaults(t *testing.T) {
 		t.Fatalf("views = %#v, want %#v", cfg.Views, want)
 	}
 }
+
+func TestConfigEditorFirstRunWritesBuiltInViews(t *testing.T) {
+	cfg := savedViewsTestConfig(nil, "")
+	cfg.DefaultProject = ""
+	cfg.DefaultJQL = config.Defaults().DefaultJQL
+	cfg.Views = []config.IssueView{{Name: "Default", JQL: cfg.DefaultJQL}}
+	cfg.ActiveView = "Default"
+	model := NewModel("/tmp/jira.toml", cfg, nil)
+	setFieldForTest(&model, "Default Project", "ABC")
+
+	saved, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	want := config.DefaultViews("ABC")
+	if len(want) == 0 || !reflect.DeepEqual(saved.Views, want) || saved.ActiveView != want[0].Name {
+		t.Fatalf("views = %#v active = %q, want %#v", saved.Views, saved.ActiveView, want)
+	}
+}

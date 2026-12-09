@@ -106,6 +106,10 @@ type connectionTestMsg struct {
 }
 
 func NewModel(path string, cfg config.Config, problems []string) Model {
+	views, activeView := cfg.Views, cfg.ActiveView
+	if cfg.DefaultProject == "" && len(views) == 1 && views[0] == (config.IssueView{Name: "Default", JQL: cfg.DefaultJQL}) {
+		views, activeView = nil, ""
+	}
 	return Model{
 		path: path,
 		fields: []field{
@@ -165,8 +169,8 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 		},
 		problems:   problems,
 		theme:      ui.NewTheme(cfg.Theme),
-		views:      cfg.Views,
-		activeView: cfg.ActiveView,
+		views:      views,
+		activeView: activeView,
 		project:    cfg.DefaultProject,
 	}
 }
