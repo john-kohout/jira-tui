@@ -569,25 +569,25 @@ func TestShuffleReordersPeopleAndKeepsUnassignedLast(t *testing.T) {
 	}
 }
 
-func TestBacklogJQLWithTeamExcludesTheShownSprint(t *testing.T) {
+func TestBacklogJQLWithTeamExcludesActiveSprints(t *testing.T) {
 	now := at(8, 10, 0)
 	request := LoadRequest{ProjectKey: "PROJ", TeamFieldID: "customfield_10001", TeamID: "10010", Since: now.Add(-24 * time.Hour), Now: now}
 
-	got, err := BacklogJQL(request, 42)
+	got, err := BacklogJQL(request)
 	if err != nil {
 		t.Fatalf("BacklogJQL() error = %v", err)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (42)) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
 	if got != want {
 		t.Fatalf("BacklogJQL() = %q, want %q", got, want)
 	}
 }
 
-func TestBacklogJQLWithoutTeamUsesProjectAndKeepsFutureSprints(t *testing.T) {
+func TestBacklogJQLWithoutTeamUsesProject(t *testing.T) {
 	now := at(7, 9, 30)
 	request := LoadRequest{ProjectKey: "PROJ", Since: WindowStart(now, DefaultWindow), Now: now}
 
-	got, err := BacklogJQL(request, 0)
+	got, err := BacklogJQL(request)
 	if err != nil {
 		t.Fatalf("BacklogJQL() error = %v", err)
 	}
@@ -599,7 +599,7 @@ func TestBacklogJQLWithoutTeamUsesProjectAndKeepsFutureSprints(t *testing.T) {
 }
 
 func TestBacklogJQLWithoutScopeRefusesToSearchEverything(t *testing.T) {
-	if _, err := BacklogJQL(LoadRequest{Since: at(8, 9, 0), Now: at(8, 10, 0)}, 42); !errors.Is(err, ErrNoBacklogScope) {
+	if _, err := BacklogJQL(LoadRequest{Since: at(8, 9, 0), Now: at(8, 10, 0)}); !errors.Is(err, ErrNoBacklogScope) {
 		t.Fatalf("BacklogJQL() error = %v, want ErrNoBacklogScope", err)
 	}
 }
@@ -609,7 +609,7 @@ func TestLoadBacklogSearchesWithWindowStart(t *testing.T) {
 	since := now.Add(-24 * time.Hour)
 	client := &fakeClient{issues: []jira.StandupIssue{inProgress("PROJ-9", "Ann Example", now)}}
 
-	issues, jql, err := LoadBacklog(context.Background(), client, LoadRequest{ProjectKey: "PROJ", Since: since, Now: now}, 42)
+	issues, jql, err := LoadBacklog(context.Background(), client, LoadRequest{ProjectKey: "PROJ", Since: since, Now: now})
 	if err != nil || len(issues) != 1 {
 		t.Fatalf("LoadBacklog() = %v, %v", issues, err)
 	}

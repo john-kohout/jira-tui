@@ -40,7 +40,7 @@ type standupState struct {
 	standupResumeSelected int
 	standupAppendedKey    string
 
-	// Backlog tickets worked on inside the window but not in the sprint,
+	// Backlog tickets worked on but not in an active sprint,
 	// fetched on the first b press and shown only while toggled on.
 	standupBacklogShown       bool
 	standupBacklogLoading     bool
@@ -194,7 +194,6 @@ func (m Model) startStandupBacklogLoad() (Model, tea.Cmd) {
 	m.standupBacklogErr = nil
 	requestID := m.activeStandupBacklogReqID
 	request := m.standupLoadRequest()
-	sprintID := m.standupSnapshot.Sprint.ID
 	return m, func() tea.Msg {
 		err := m.workers.Submit(worker.Request{
 			ID:          requestID,
@@ -202,7 +201,7 @@ func (m Model) startStandupBacklogLoad() (Model, tea.Cmd) {
 			Timeout:     m.requestTimeout * standupLoadTimeoutFactor,
 			Priority:    worker.PriorityForeground,
 			CoalesceKey: "standup-backlog",
-			GetStandup:  &worker.GetStandupRequest{Load: request, Backlog: true, SprintID: sprintID},
+			GetStandup:  &worker.GetStandupRequest{Load: request, Backlog: true},
 		})
 		if err != nil {
 			return workerResultMsg{result: worker.Result{ID: requestID, Kind: worker.KindGetStandup, Err: err}}
@@ -603,7 +602,7 @@ func (m Model) standupCardDetail(width int) []string {
 	}
 	lines := []string{m.theme.Text.Render(truncate(item.Issue.Key+" · "+item.Issue.Status+" · "+item.Issue.Summary, width))}
 	if item.Backlog {
-		lines = append(lines, m.theme.Muted.Render(truncate("Backlog: not in the sprint", width)))
+		lines = append(lines, m.theme.Muted.Render(truncate("Backlog: not in an active sprint", width)))
 	}
 	if item.Blocked {
 		lines = append(lines, m.theme.Error.Render(truncate("Blocked: "+item.BlockedReason, width)))

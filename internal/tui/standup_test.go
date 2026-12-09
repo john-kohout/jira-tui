@@ -514,7 +514,7 @@ func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
 	if len(client.standupJQLs) != 2 {
 		t.Fatalf("standup JQLs = %v", client.standupJQLs)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
 	if client.standupJQLs[1] != want {
 		t.Fatalf("backlog JQL = %q, want %q", client.standupJQLs[1], want)
 	}
@@ -523,7 +523,7 @@ func TestStandupBacklogToggleFetchesOnceAndMarksTickets(t *testing.T) {
 	}
 	next = pressStandupText(t, next, "tab", "l")
 	view := next.render()
-	for _, want := range []string{"Backlog: shown (1)", "PROJ-90", "BACKLOG", "1 backlog", "Backlog: not in the sprint", "b backlog"} {
+	for _, want := range []string{"Backlog: shown (1)", "PROJ-90", "BACKLOG", "1 backlog", "Backlog: not in an active sprint", "b backlog"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q:\n%s", want, view)
 		}

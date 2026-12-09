@@ -77,9 +77,8 @@ func TestPoolGetStandupBacklogSearchesOutsideTheSprint(t *testing.T) {
 		ID:   33,
 		Kind: KindGetStandup,
 		GetStandup: &GetStandupRequest{
-			Load:     standup.LoadRequest{TeamFieldID: "customfield_10001", TeamID: "10010", Since: since, Now: now},
-			Backlog:  true,
-			SprintID: 300,
+			Load:    standup.LoadRequest{TeamFieldID: "customfield_10001", TeamID: "10010", Since: since, Now: now},
+			Backlog: true,
 		},
 	})
 	if err != nil {
@@ -90,7 +89,7 @@ func TestPoolGetStandupBacklogSearchesOutsideTheSprint(t *testing.T) {
 	if result.Err != nil || result.GetStandup == nil || len(result.GetStandup.Backlog) != 1 {
 		t.Fatalf("result = %#v", result)
 	}
-	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in (300)) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
 	if client.standupJQL != want || result.GetStandup.BacklogJQL != want {
 		t.Fatalf("backlog jql = %q, result jql = %q", client.standupJQL, result.GetStandup.BacklogJQL)
 	}

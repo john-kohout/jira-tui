@@ -127,15 +127,14 @@ func Load(ctx context.Context, client Client, request LoadRequest) (Snapshot, er
 var ErrNoBacklogScope = errors.New("backlog needs a configured team or project to search")
 
 // BacklogJQL builds the query for backlog tickets someone worked on: tickets
-// in the team scope (or, without a team, the project) that are not in the
-// sprint the standup shows and were updated since request.Since or are in
-// progress now, however long ago they were last touched. With a
-// sprint ID it excludes that sprint; without one it excludes active sprints
-// while keeping future ones. The updated bound is relative ("-90m") so it
+// in the team scope (or, without a team, the project) that are not in any
+// active sprint (future sprints count as backlog) and were updated since
+// request.Since or are in progress now, however long ago they were last
+// touched. The updated bound is relative ("-90m") so it
 // does not depend on the Jira user's time zone. Newest updates come first so
 // the DefaultBacklogMaxResults cap drops the oldest tickets. Build keeps only
 // tickets that show dev work.
-func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
+func BacklogJQL(request LoadRequest) (string, error) {
 	var clauses []string
 	if team := jira.TeamClauseJQL(request.TeamFieldID, request.TeamID); team != "" {
 		clauses = append(clauses, team)
@@ -144,11 +143,7 @@ func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
 	} else {
 		return "", ErrNoBacklogScope
 	}
-	if sprintID > 0 {
-		clauses = append(clauses, fmt.Sprintf("(sprint is EMPTY OR sprint not in (%d))", sprintID))
-	} else {
-		clauses = append(clauses, "(sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints())")
-	}
+	clauses = append(clauses, "(sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints())")
 	now := request.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -161,10 +156,9 @@ func BacklogJQL(request LoadRequest, sprintID int) (string, error) {
 	return strings.Join(clauses, " AND ") + " ORDER BY updated DESC", nil
 }
 
-// LoadBacklog fetches backlog tickets updated inside the window, with
-// changelog, for the sprint with sprintID (0 when the standup has no board).
-func LoadBacklog(ctx context.Context, client Client, request LoadRequest, sprintID int) ([]jira.StandupIssue, string, error) {
-	jql, err := BacklogJQL(request, sprintID)
+// LoadBacklog fetches the BacklogJQL tickets with changelog.
+func LoadBacklog(ctx context.Context, client Client, request LoadRequest) ([]jira.StandupIssue, string, error) {
+	jql, err := BacklogJQL(request)
 	if err != nil {
 		return nil, "", err
 	}
@@ -225,7 +219,7 @@ type Item struct {
 	BlockedReason string
 	Stale         bool
 	IdleDays      int
-	// Backlog marks a ticket that is not in the sprint.
+	// Backlog marks a ticket that is not in an active sprint.
 	Backlog bool
 }
 

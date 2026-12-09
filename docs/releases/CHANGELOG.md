@@ -5,8 +5,8 @@ All notable changes to this project should be recorded here.
 ## Unreleased
 
 - Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
-- Added `b` on the Standup screen to show or hide backlog tickets worked on in the last 24h that
-  are not in the sprint.
+- Added `b` on the Standup screen to show or hide backlog tickets that are
+  not in an active sprint and are in progress now or changed status inside the standup window.
 - Added `[keys] submit` to rebind the `ctrl+s` submit key.
 - Added `ctrl+o` to copy the selected ticket URL from the issue list, ticket detail, and Standup.
   `ctrl+o` is now reserved, so a config with `[keys] submit = "ctrl+o"` fails to load and must

@@ -296,7 +296,7 @@ func standupBindings() []keyBinding {
 		{Keys: []string{"h", "l", "left", "right"}, FooterKey: "h/l", Label: "column", Description: "Move between columns.", Group: "Standup"},
 		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Select a ticket in the column.", Group: "Standup", Footer: true},
 		{Keys: []string{"s"}, Label: "shuffle", Description: "Shuffle the order of people.", Group: "Standup", Footer: true},
-		{Keys: []string{"b"}, Label: "backlog", Description: "Show or hide backlog tickets worked on in the window but not in the sprint.", Group: "Standup", Footer: true},
+		{Keys: []string{"b"}, Label: "backlog", Description: "Show or hide backlog tickets in progress or moved in the window but not in an active sprint.", Group: "Standup", Footer: true},
 		{Keys: []string{"enter"}, Label: "open", Description: "Open the selected ticket detail.", Group: "Standup", Footer: true},
 		{Keys: []string{"ctrl+o"}, Label: "copy url", Description: "Copy the selected ticket URL.", Group: "Standup"},
 		{Keys: []string{"r"}, Label: "refresh", Description: "Reload the standup from Jira.", Group: "Standup", Footer: true},
