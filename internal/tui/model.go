@@ -1386,10 +1386,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.startCreateIssue()
 		case "T":
 			return m.startToilTicket()
-		case "S":
+		case "A":
 			if m.mode == modeTable && m.issueLayout == issueLayoutPlanning {
 				return m.openSprintActions(), nil
 			}
+		case "S":
 			if m.mode == modeTable {
 				return m.openStandup()
 			}

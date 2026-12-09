@@ -74,7 +74,7 @@ is listed first, future sprints follow, and closed sprints are hidden. Set `Defa
 
 1. Press `L` until the layout is `Planning`.
 2. Press `<` / `>` to choose the sprint to plan.
-3. Press `S` to close the active sprint, start a sprint, or edit a goal.
+3. Press `A` to close the active sprint, start a sprint, or edit a goal.
 4. Review the changes and press `y` to write them to Jira.
 
 Sprint writes use `Default Board ID`. Set `Sprint Capacity Points` in `jira config` to compare

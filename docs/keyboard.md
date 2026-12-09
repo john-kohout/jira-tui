@@ -48,7 +48,7 @@ active Jira query or saved view.
 | Key | Action |
 | --- | --- |
 | `<` / `>` | Choose the sprint to plan |
-| `S` | Open Sprint Actions |
+| `A` | Open Sprint Actions |
 
 ## Sprint Actions
 

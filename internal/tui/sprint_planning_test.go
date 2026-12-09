@@ -270,7 +270,7 @@ func TestSprintPlanLoadDiscoversPointsFieldThroughWorker(t *testing.T) {
 // the form reflects what Jira holds now. Read calls are cleared so tests see only writes.
 func openSprintCloseForm(t *testing.T, searcher *fakeIssueSearcher, model Model) Model {
 	t.Helper()
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	next, cmd := pressKey(t, next, "enter")
 	if cmd == nil || next.sprintActionStage != sprintActionStageForm || !next.sprintPlanLoading {
 		t.Fatalf("close form should reload sprint issues; stage=%v loading=%v cmd=%v", next.sprintActionStage, next.sprintPlanLoading, cmd)
@@ -298,14 +298,25 @@ func openSprintCloseForm(t *testing.T, searcher *fakeIssueSearcher, model Model)
 	return next
 }
 
-func TestSprintCloseMovesIncompleteIssuesToNextSprintOnlyAfterConfirmation(t *testing.T) {
+func TestPlanningStandupKeyStaysStandup(t *testing.T) {
 	searcher := &fakeIssueSearcher{}
 	searcher.sprintIssues = planningFixtureIssues()
 	model := newPlanningModel(t, searcher, 0)
 
 	next, cmd := pressKey(t, model, "S")
+	if !next.standupOpen || next.sprintActionOpen || cmd == nil {
+		t.Fatalf("S in Planning should open standup; standup=%v sprintActions=%v cmd=%v", next.standupOpen, next.sprintActionOpen, cmd != nil)
+	}
+}
+
+func TestSprintCloseMovesIncompleteIssuesToNextSprintOnlyAfterConfirmation(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	model := newPlanningModel(t, searcher, 0)
+
+	next, cmd := pressKey(t, model, "A")
 	if cmd != nil || !next.sprintActionOpen || activeKeyContext(next) != keyContextSprintActions {
-		t.Fatalf("S should open sprint actions; open=%v cmd=%v", next.sprintActionOpen, cmd)
+		t.Fatalf("A should open sprint actions; open=%v cmd=%v", next.sprintActionOpen, cmd)
 	}
 	if view := next.render(); !strings.Contains(view, "Close Team Alpha - Sprint 2026-09") || !strings.Contains(view, "2 incomplete of 3 issues") {
 		t.Fatalf("menu missing close action:\n%s", view)
@@ -425,7 +436,7 @@ func TestSprintWritesRequireExplicitConfirmation(t *testing.T) {
 		t.Fatalf("esc on review should cancel; open=%v cmd=%v", next.sprintActionOpen, cmd)
 	}
 	// In the goal form, y is text, not a confirmation.
-	next, _ = pressKey(t, next, "S")
+	next, _ = pressKey(t, next, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")
@@ -452,7 +463,7 @@ func TestSprintGoalFormAcceptsQuestionMark(t *testing.T) {
 	searcher.sprintIssues = planningFixtureIssues()
 	model := newPlanningModel(t, searcher, 0)
 
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")
@@ -504,7 +515,7 @@ func TestSprintPlanningIgnoresOtherBoardsSprints(t *testing.T) {
 	if !ok || !strings.Contains(plan, "Team Alpha - Sprint 2026-09") || strings.Contains(plan, "Team X") {
 		t.Fatalf("sprint plan must list only the planning board's own sprints:\n%s", view)
 	}
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	if !next.sprintActionOpen {
 		t.Fatalf("sprint actions should open; notice=%q", next.detailNotice)
 	}
@@ -537,7 +548,7 @@ func TestSprintStartWritesNameDatesAndGoalAfterConfirmation(t *testing.T) {
 	searcher := &fakeIssueSearcher{}
 	model := newPlanningModel(t, searcher, 0)
 
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")
 	if next.sprintActionKind != worker.SprintActionStart || next.sprintActionSprint.ID != 301 {
@@ -580,7 +591,7 @@ func TestSprintStartWritesNameDatesAndGoalAfterConfirmation(t *testing.T) {
 
 func TestSprintStartRejectsEndBeforeStart(t *testing.T) {
 	model := newPlanningModel(t, &fakeIssueSearcher{}, 0)
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")
 	next.sprintActionInputs[sprintStartEndField].Input.SetValue("2026-09-01 10:30")
@@ -596,7 +607,7 @@ func TestSprintGoalEditWritesGoalAfterConfirmation(t *testing.T) {
 	searcher := &fakeIssueSearcher{}
 	model := newPlanningModel(t, searcher, 0)
 
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")
@@ -627,7 +638,7 @@ func TestSprintWritePermissionErrorIsExplained(t *testing.T) {
 	searcher.writeErr = fmt.Errorf("update jira sprint goal 301: %w (HTTP 403)", jira.ErrSprintPermission)
 	model := newPlanningModel(t, searcher, 0)
 
-	next, _ := pressKey(t, model, "S")
+	next, _ := pressKey(t, model, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")
@@ -654,7 +665,7 @@ func TestSprintActionsRequireDefaultBoard(t *testing.T) {
 	model := newPlanningModel(t, &fakeIssueSearcher{}, 0)
 	model.defaultBoardID = 0
 
-	next, cmd := pressKey(t, model, "S")
+	next, cmd := pressKey(t, model, "A")
 
 	if cmd != nil || next.sprintActionOpen {
 		t.Fatal("sprint actions must not open without a default board")
@@ -698,7 +709,7 @@ func TestPlanningRefreshReloadsSprintGoalEditedInJira(t *testing.T) {
 		t.Fatalf("sprint issues did not reload; err=%v", next.sprintPlanErr)
 	}
 
-	next, _ = pressKey(t, next, "S")
+	next, _ = pressKey(t, next, "A")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "j")
 	next, _ = pressKey(t, next, "enter")

@@ -740,7 +740,7 @@ func sprintSubmittingLabel(action worker.SprintAction) string {
 func planningBindings() []keyBinding {
 	return []keyBinding{
 		{Keys: []string{"<", ">"}, FooterKey: "</>", Label: "sprint", Description: "Choose the sprint to plan.", Group: "Planning", Footer: true},
-		{Keys: []string{"S"}, Label: "sprint actions", Description: "Close, start, or set the goal of a sprint.", Group: "Planning", Footer: true},
+		{Keys: []string{"A"}, Label: "sprint actions", Description: "Close, start, or set the goal of a sprint.", Group: "Planning", Footer: true},
 	}
 }
 
