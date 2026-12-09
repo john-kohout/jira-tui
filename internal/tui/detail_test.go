@@ -405,33 +405,43 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 }
 
 func TestDetailLeftRightMoveWithinFocusedRow(t *testing.T) {
-	model := newTicketDetailActionContractModel(t)
-	press := func(m Model, code rune) Model {
-		t.Helper()
-		updated, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: code}))
-		return updated.(Model)
-	}
+	arrows := [2]tea.Key{{Code: tea.KeyLeft}, {Code: tea.KeyRight}}
+	vim := [2]tea.Key{{Text: "h", Code: 'h'}, {Text: "l", Code: 'l'}}
+	for name, keys := range map[string][2]tea.Key{"arrows": arrows, "h/l": vim} {
+		t.Run(name, func(t *testing.T) {
+			model := newTicketDetailActionContractModel(t)
+			press := func(m Model, key tea.Key) Model {
+				t.Helper()
+				updated, _ := m.Update(tea.KeyPressMsg(key))
+				return updated.(Model)
+			}
+			left, right, up := keys[0], keys[1], tea.Key{Code: tea.KeyUp}
 
-	next := press(model, tea.KeyRight)
-	if got := next.focusedDetailTargetID(); got != "workbench" {
-		t.Fatalf("right in sections focused %q, want workbench", got)
-	}
-	if got := press(next, tea.KeyLeft).focusedDetailTargetID(); got != "overview" {
-		t.Fatalf("left in sections focused %q, want overview", got)
-	}
+			next := press(model, right)
+			if got := next.focusedDetailTargetID(); got != "workbench" {
+				t.Fatalf("right in sections focused %q, want workbench", got)
+			}
+			if got := press(next, left).focusedDetailTargetID(); got != "overview" {
+				t.Fatalf("left in sections focused %q, want overview", got)
+			}
+			if wrapped := press(model, left); wrapped.linkFocus || wrapped.focusedDetailTargetID() == "overview" {
+				t.Fatalf("left from overview should move to the previous section, link=%v section=%q", wrapped.linkFocus, wrapped.focusedDetailTargetID())
+			}
 
-	fields := press(model, tea.KeyUp)
-	fields = press(fields, tea.KeyRight)
-	if !fields.detailFieldFocused("priority") || fields.focusedDetailTargetID() != "overview" {
-		t.Fatalf("right in field row: priority=%v section=%q", fields.detailFieldFocused("priority"), fields.focusedDetailTargetID())
-	}
-	if fields = press(fields, tea.KeyLeft); !fields.detailFieldFocused("status") {
-		t.Fatalf("left in field row should return to status, selected=%d", fields.selectedDetailField)
-	}
+			fields := press(model, up)
+			fields = press(fields, right)
+			if !fields.detailFieldFocused("priority") || fields.focusedDetailTargetID() != "overview" {
+				t.Fatalf("right in field row: priority=%v section=%q", fields.detailFieldFocused("priority"), fields.focusedDetailTargetID())
+			}
+			if fields = press(fields, left); !fields.detailFieldFocused("status") {
+				t.Fatalf("left in field row should return to status, selected=%d", fields.selectedDetailField)
+			}
 
-	title := press(fields, tea.KeyUp)
-	if title = press(title, tea.KeyRight); !title.summaryFocus || title.focusedDetailTargetID() != "overview" {
-		t.Fatalf("right on the title should not move: summary=%v section=%q", title.summaryFocus, title.focusedDetailTargetID())
+			title := press(fields, up)
+			if title = press(title, right); !title.summaryFocus || title.focusedDetailTargetID() != "overview" {
+				t.Fatalf("right on the title should not move: summary=%v section=%q", title.summaryFocus, title.focusedDetailTargetID())
+			}
+		})
 	}
 }
 
@@ -1006,8 +1016,8 @@ func TestDetailLinksCanBeFocusedSelectedAndCopied(t *testing.T) {
 		},
 	}
 
-	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "l", Code: 'l'}))
-	next := updated.(Model)
+	model.focusDetailLinks()
+	next := model
 	if !next.linkFocus {
 		t.Fatal("expected links to be focused")
 	}
@@ -1015,7 +1025,7 @@ func TestDetailLinksCanBeFocusedSelectedAndCopied(t *testing.T) {
 		t.Fatalf("selectedLink = %d", next.selectedLink)
 	}
 
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "j", Code: 'j'}))
+	updated, _ := next.Update(tea.KeyPressMsg(tea.Key{Text: "j", Code: 'j'}))
 	next = updated.(Model)
 	if next.selectedLink != 1 {
 		t.Fatalf("selectedLink after j = %d", next.selectedLink)
@@ -1098,16 +1108,16 @@ func TestDetailSectionNavigationJumpsBetweenSections(t *testing.T) {
 		t.Fatalf("expected tab to select the next section, target=%q", next.focusedDetailTargetID())
 	}
 
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "h", Code: 'h'}))
+	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "l", Code: 'l'}))
 	next = updated.(Model)
-	assertFocusedDetailSection(t, next, "Hierarchy")
+	assertFocusedDetailSection(t, next, "Comments")
 	if next.detailOffset != 0 {
-		t.Fatalf("expected h to select hierarchy, offset=%d", next.detailOffset)
+		t.Fatalf("expected l to select comments, offset=%d", next.detailOffset)
 	}
 
 	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "[", Code: '['}))
 	next = updated.(Model)
-	if next.focusedDetailTargetID() != "worklog" || next.detailOffset != 0 {
+	if next.focusedDetailTargetID() != "workbench" || next.detailOffset != 0 {
 		t.Fatalf("expected [ to select previous section target at its saved scroll, target=%q offset=%d", next.focusedDetailTargetID(), next.detailOffset)
 	}
 }
@@ -1128,8 +1138,8 @@ func TestDetailSectionNavigationRendersContextFooter(t *testing.T) {
 	}
 	focusDetailSectionForTest(t, &model, "Overview")
 
-	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "l", Code: 'l'}))
-	next := updated.(Model)
+	model.focusDetailLinks()
+	next := model
 
 	view := next.render()
 	for _, want := range []string{"Links", "j/k link", "o/enter open", "y copy"} {
@@ -1172,8 +1182,7 @@ func TestDetailSectionNavigationRestoresSectionScrollOffsets(t *testing.T) {
 		t.Fatal("expected overview scroll offset to advance")
 	}
 
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Text: "h", Code: 'h'}))
-	next = updated.(Model)
+	next.jumpDetailSection("Hierarchy")
 	assertFocusedDetailSection(t, next, "Hierarchy")
 	if next.detailOffset != 0 {
 		t.Fatalf("expected hierarchy section at top, offset=%d", next.detailOffset)

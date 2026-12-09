@@ -347,7 +347,7 @@ func detailBindings() []keyBinding {
 		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "scroll", Description: "Scroll ticket detail content; up at the top moves to the field row.", Group: "Navigation", Footer: true},
 		{Keys: []string{"pgup", "pgdn", "space", "ctrl+b", "ctrl+f"}, FooterKey: "pgup/pgdn", Label: "page", Description: "Page through ticket detail content.", Group: "Navigation"},
 		{Keys: []string{"g", "G", "home", "end"}, FooterKey: "g/G", Label: "top/bottom", Description: "Jump to the top or bottom of ticket detail.", Group: "Navigation"},
-		{Keys: []string{"tab", "shift+tab", "left", "right"}, FooterKey: "tab", Label: "section", Description: "Move to the next or previous section; left/right do the same.", Group: "Sections", Footer: true},
+		{Keys: []string{"tab", "shift+tab", "left", "right", "h", "l"}, FooterKey: "tab", Label: "section", Description: "Next or previous section; left/right and h/l do the same.", Group: "Sections", Footer: true},
 		{Keys: []string{"enter"}, Label: "select", Description: "Activate the focused ticket detail section.", Group: "Sections"},
 		{Keys: []string{"s"}, Label: "summary", Description: "Edit Summary.", Group: "Fields"},
 		{Keys: []string{"t"}, Label: "status", Description: "Change Status.", Group: "Fields"},
@@ -358,8 +358,6 @@ func detailBindings() []keyBinding {
 		{Keys: []string{"T"}, Label: "toil", Description: "Create a quick toil ticket and log time.", Group: "Issue"},
 		{Keys: []string{"d"}, Label: "description", Description: "Jump to the Description section.", Group: "Sections"},
 		{Keys: []string{"m"}, Label: "comments", Description: "Jump to the Comments section.", Group: "Sections"},
-		{Keys: []string{"h"}, Label: "hierarchy", Description: "Jump to the Hierarchy section.", Group: "Sections"},
-		{Keys: []string{"l"}, Label: "links", Description: "Jump to and focus the Links section.", Group: "Links"},
 		{Keys: []string{"a"}, Label: "ai", Description: "Open contextual AI for supported sections, or jump to the Claude/AI section when available.", Group: "AI", Footer: true},
 		{Keys: []string{"o"}, Label: "open", Description: "Open the selected Jira issue in the browser.", Group: "Issue", Footer: true},
 		{Keys: []string{"c"}, Label: "key", Description: "Copy the selected issue key.", Group: "Issue"},
@@ -484,7 +482,7 @@ func summaryBindings() []keyBinding {
 
 func fieldsRowBindings() []keyBinding {
 	return []keyBinding{
-		{Keys: []string{"tab", "shift+tab", "left", "right"}, FooterKey: "tab", Label: "field", Description: "Move between Status, Priority, and Assignee; left/right do the same.", Group: "Fields", Footer: true},
+		{Keys: []string{"tab", "shift+tab", "left", "right", "h", "l"}, FooterKey: "tab", Label: "field", Description: "Move between Status, Priority, Assignee; also left/right, h/l.", Group: "Fields", Footer: true},
 		{Keys: []string{"enter"}, Label: "edit", Description: "Edit the focused field.", Group: "Fields", Footer: true},
 		{Keys: []string{"up", "k"}, FooterKey: "↑", Label: "title", Description: "Move up to the title.", Group: "Navigation", Footer: true},
 		{Keys: []string{"down", "j", "esc"}, FooterKey: "↓", Label: "sections", Description: "Move back down to the sections.", Group: "Navigation", Footer: true},

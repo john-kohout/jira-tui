@@ -44,7 +44,7 @@ This does not rewrite your JQL. It loads hierarchy around the selected issue.
 ## Open And Edit A Ticket
 
 1. Select a ticket and press `enter`.
-2. Use `tab` / `shift+tab` or `←` / `→` to move through sections.
+2. Use `tab` / `shift+tab`, `←` / `→`, or `h` / `l` to move through sections.
 3. Press `↑` at the top of a section to reach the Status, Priority, and Assignee row; `tab` moves
    between them and `enter` edits one. `↑` again focuses the title; `↓` or `esc` goes back.
 4. Or press a field letter to edit it:

@@ -1455,10 +1455,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.switchView(1)
-		case "left", "right":
+		case "left", "right", "h", "l":
 			if m.mode == modeDetail && !m.summaryFocus && !m.transitionFocus && !m.priorityFocus {
 				delta := 1
-				if msg.String() == "left" {
+				if msg.String() == "left" || msg.String() == "h" {
 					delta = -1
 				}
 				if m.fieldsFocus {
@@ -1844,22 +1844,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.ensureSelectionVisible(m.currentLayoutRows())
 			return m.startSelectedIssuePrefetch()
-		case "l":
-			if m.mode == modeDetail {
-				m.focusDetailLinks()
-				return m, nil
-			}
-		case "h":
-			if m.mode == modeDetail {
-				m.linkFocus = false
-				m.hierarchyFocus = false
-				m.actionFocus = false
-				m.transitionFocus = false
-				m.priorityFocus = false
-				m.assigneeFocus = false
-				m.jumpDetailSection("Hierarchy")
-				return m, nil
-			}
 		case "m":
 			if m.mode == modeDetail {
 				m.linkFocus = false

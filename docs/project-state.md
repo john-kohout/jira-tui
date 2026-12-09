@@ -563,8 +563,7 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
 - Focused ticket detail keeps editable fields out of the `tab` cycle: `tab` and `shift+tab` move
   only between the sections shown as tabs. `↑` at the top of a section focuses a field row where
   `tab` cycles Status, Priority, and Assignee and `enter` edits; `↑` again focuses the title, and
-  `↓`/`esc` move back. `←`/`→` move within the focused row like `tab`/`shift+tab`; `h`/`l` keep
-  their Hierarchy/Links jumps. Only the focused row shows the `>` marker; the current section is
+  `↓`/`esc` move back. `←`/`→` and `h`/`l` move within the focused row like `tab`/`shift+tab`. Only the focused row shows the `>` marker; the current section is
   underlined while the field row or title has focus. Each field also has its own letter (`s` Summary, `t` Status, `p` Priority,
   `u` Assignee).
 - Key bindings should prefer one clear semantic path per workflow. Conventional navigation aliases
@@ -664,8 +663,8 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   Priority editing, Labels editing, Components editing, status transitions, assignment, and
   parent-scoped subtask creation. Detail notices render as a distinct styled block instead of plain
   inline text.
-- Focused ticket detail supports section navigation with `tab`/`shift+tab`,
-  direct jumps to comments with `m`, hierarchy with `h`, and links with `l`.
+- Focused ticket detail supports section navigation with `tab`/`shift+tab`, `←`/`→`, or `h`/`l`,
+  and a direct jump to comments with `m`.
 - Focused ticket detail supports selected issue actions: `o` opens the Jira issue URL, `c` copies
   the issue key, and `y` copies the issue URL when Links is not focused.
 - Jira ADF descriptions and comments are rendered through `internal/adf`. The renderer wraps a
@@ -676,8 +675,8 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   through the existing Jira config. Rich ticket text renders fenced code blocks as compact
   foreground/background-highlighted lines instead of ASCII bordered blocks.
 - Focused ticket detail extracts embedded URLs, bare domains, `mailto:` links, and plain email
-  addresses through `internal/linkdetect` into a Links section; `l` jumps to and focuses that
-  section, `j`/`k` selects links, `o`/`enter` opens the selected link, and `y` copies it.
+  addresses through `internal/linkdetect` into a Links section; while it is
+  focused, `j`/`k` selects links, `o`/`enter` opens the selected link, and `y` copies it.
 - Long issue tables are rendered through a Bubbles `viewport` with visible range, page up/down
   controls, and first/last shortcuts.
 - Issue tables can be locally sorted by Jira order, priority, status, assignee, type, or key with
