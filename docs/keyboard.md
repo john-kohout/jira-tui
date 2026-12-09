@@ -67,7 +67,7 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 | `tab` / `shift+tab` | Move to the next or previous section, or field in the field row |
 | `j/k` | Scroll detail content or move inside focused lists |
 | `↑` / `↓` | At the top of a section, move up to the field row, then the title; down moves back |
-| `enter` | Activate focused section |
+| `enter` | Activate focused section, or edit the focused field |
 | `.` | Open grouped Ticket Actions |
 | `d` / `m` / `h` / `l` | Jump to Overview, Comments, Hierarchy, or Links |
 | `s` | Edit Summary |
