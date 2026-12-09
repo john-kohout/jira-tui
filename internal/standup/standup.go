@@ -157,16 +157,12 @@ func BacklogJQL(request LoadRequest) (string, error) {
 }
 
 // LoadBacklog fetches the BacklogJQL tickets with changelog.
-func LoadBacklog(ctx context.Context, client Client, request LoadRequest) ([]jira.StandupIssue, string, error) {
+func LoadBacklog(ctx context.Context, client Client, request LoadRequest) ([]jira.StandupIssue, error) {
 	jql, err := BacklogJQL(request)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	issues, err := client.SearchStandupIssues(ctx, jql, request.Since, DefaultBacklogMaxResults)
-	if err != nil {
-		return nil, jql, err
-	}
-	return issues, jql, nil
+	return client.SearchStandupIssues(ctx, jql, request.Since, DefaultBacklogMaxResults)
 }
 
 func activeSprint(ctx context.Context, client Client, boardID int) (jira.Sprint, bool, error) {

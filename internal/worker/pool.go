@@ -512,10 +512,9 @@ type GetBoardSprintsResult struct {
 }
 
 type GetStandupResult struct {
-	Snapshot   standup.Snapshot
-	Backlog    []jira.StandupIssue
-	BacklogJQL string
-	SyncedAt   time.Time
+	Snapshot standup.Snapshot
+	Backlog  []jira.StandupIssue
+	SyncedAt time.Time
 }
 
 type MoveIssuesToSprintResult struct {
@@ -1356,7 +1355,7 @@ func (p *Pool) handleGetStandup(request Request) Result {
 	}
 
 	if request.GetStandup.Backlog {
-		issues, jql, err := standup.LoadBacklog(ctx, p.client, request.GetStandup.Load)
+		issues, err := standup.LoadBacklog(ctx, p.client, request.GetStandup.Load)
 		if err != nil {
 			return Result{ID: request.ID, Kind: request.Kind, Err: err}
 		}
@@ -1364,9 +1363,8 @@ func (p *Pool) handleGetStandup(request Request) Result {
 			ID:   request.ID,
 			Kind: request.Kind,
 			GetStandup: &GetStandupResult{
-				Backlog:    issues,
-				BacklogJQL: jql,
-				SyncedAt:   time.Now(),
+				Backlog:  issues,
+				SyncedAt: time.Now(),
 			},
 		}
 	}

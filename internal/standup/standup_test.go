@@ -609,12 +609,13 @@ func TestLoadBacklogSearchesWithWindowStart(t *testing.T) {
 	since := now.Add(-24 * time.Hour)
 	client := &fakeClient{issues: []jira.StandupIssue{inProgress("PROJ-9", "Ann Example", now)}}
 
-	issues, jql, err := LoadBacklog(context.Background(), client, LoadRequest{ProjectKey: "PROJ", Since: since, Now: now})
+	issues, err := LoadBacklog(context.Background(), client, LoadRequest{ProjectKey: "PROJ", Since: since, Now: now})
 	if err != nil || len(issues) != 1 {
 		t.Fatalf("LoadBacklog() = %v, %v", issues, err)
 	}
-	if client.jql != jql || !client.since.Equal(since) || client.boardID != 0 {
-		t.Fatalf("search jql=%q since=%s board=%d, returned jql=%q", client.jql, client.since, client.boardID, jql)
+	want := `project = "PROJ" AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
+	if client.jql != want || !client.since.Equal(since) || client.boardID != 0 {
+		t.Fatalf("search jql=%q since=%s board=%d", client.jql, client.since, client.boardID)
 	}
 }
 

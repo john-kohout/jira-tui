@@ -90,8 +90,8 @@ func TestPoolGetStandupBacklogSearchesOutsideTheSprint(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 	want := `cf[10001] = 10010 AND (sprint is EMPTY OR sprint not in openSprints() OR sprint in futureSprints()) AND (updated >= "-1440m" OR statusCategory = "In Progress") ORDER BY updated DESC`
-	if client.standupJQL != want || result.GetStandup.BacklogJQL != want {
-		t.Fatalf("backlog jql = %q, result jql = %q", client.standupJQL, result.GetStandup.BacklogJQL)
+	if client.standupJQL != want {
+		t.Fatalf("backlog jql = %q, want %q", client.standupJQL, want)
 	}
 	if client.sprintBoardID != 0 {
 		t.Fatalf("backlog load should not look up sprints, board = %d", client.sprintBoardID)
