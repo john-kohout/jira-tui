@@ -52,7 +52,7 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 		m = next
 		cmds = append(cmds, planningCmd)
 	}
-	if m.issueLayout == issueLayoutPlanning && planningCmd == nil && !m.planningSprintsLoading {
+	if m.issueLayout == issueLayoutPlanning && planningCmd == nil && !m.planningSprintReloadPending(m.sprintPlanningBoardID()) {
 		next, planCmd := m.refreshPlanningSprints()
 		m = next
 		cmds = append(cmds, planCmd)

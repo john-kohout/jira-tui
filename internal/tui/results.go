@@ -236,47 +236,55 @@ func (m Model) handlePlanningBoardsResult(result worker.Result) (Model, tea.Cmd)
 }
 
 func (m Model) handlePlanningSprintsResult(result worker.Result) (Model, tea.Cmd) {
+	boardID := 0
 	if len(m.activePlanningSprintReqIDs) > 0 {
-		if _, ok := m.activePlanningSprintReqIDs[result.ID]; !ok {
+		requestedBoardID, ok := m.activePlanningSprintReqIDs[result.ID]
+		if !ok {
 			return m, nil
 		}
+		boardID = requestedBoardID
 		delete(m.activePlanningSprintReqIDs, result.ID)
 	} else if result.ID != m.activePlanningSprintsReqID {
 		return m, nil
 	}
-	if result.Err != nil {
+	switch {
+	case result.Err != nil:
 		m.planningSprintsErr = result.Err
-		m.planningSprintsLoading = len(m.activePlanningSprintReqIDs) > 0 || len(m.planningSprintQueue) > 0
-		if m.planningSprintsLoading {
-			return m.startQueuedPlanningSprintLoads()
-		}
-		return m, nil
-	}
-	if result.GetBoardSprints == nil {
+	case result.GetBoardSprints == nil:
 		m.planningSprintsErr = worker.ErrInvalidRequest
-		m.planningSprintsLoading = len(m.activePlanningSprintReqIDs) > 0 || len(m.planningSprintQueue) > 0
-		if m.planningSprintsLoading {
-			return m.startQueuedPlanningSprintLoads()
+	default:
+		m.planningSprintsErr = nil
+		if m.planningSprints == nil {
+			m.planningSprints = make(map[int][]jira.Sprint)
 		}
-		return m, nil
+		if m.planningSprintPages == nil {
+			m.planningSprintPages = make(map[int]jira.SprintPage)
+		}
+		boardID = result.GetBoardSprints.BoardID
+		m.planningBoardID = boardID
+		m.planningSprintPages[boardID] = result.GetBoardSprints.Page
+		m.planningSprints[boardID] = result.GetBoardSprints.Page.Sprints
 	}
-	m.planningSprintsErr = nil
-	if m.planningSprints == nil {
-		m.planningSprints = make(map[int][]jira.Sprint)
-	}
-	if m.planningSprintPages == nil {
-		m.planningSprintPages = make(map[int]jira.SprintPage)
-	}
-	boardID := result.GetBoardSprints.BoardID
-	m.planningBoardID = boardID
-	m.planningSprintPages[boardID] = result.GetBoardSprints.Page
-	m.planningSprints[boardID] = result.GetBoardSprints.Page.Sprints
 	next, cmd := m.startQueuedPlanningSprintLoads()
-	if next.issueLayout == issueLayoutPlanning && boardID == next.sprintPlanningBoardID() {
+	if boardID > 0 && next.issueLayout == issueLayoutPlanning && boardID == next.sprintPlanningBoardID() {
 		planned, planCmd := next.startSprintPlanLoad(true)
 		return planned, tea.Batch(cmd, planCmd)
 	}
 	return next, cmd
+}
+
+func (m Model) planningSprintReloadPending(boardID int) bool {
+	for _, queued := range m.planningSprintQueue {
+		if queued == boardID {
+			return true
+		}
+	}
+	for _, active := range m.activePlanningSprintReqIDs {
+		if active == boardID {
+			return true
+		}
+	}
+	return false
 }
 
 func (m Model) handleMoveIssuesToSprintResult(result worker.Result) (Model, tea.Cmd) {

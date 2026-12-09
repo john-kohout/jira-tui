@@ -993,6 +993,7 @@ type fakeIssueSearcher struct {
 	boardIssuesByJQL          map[string][]jira.Issue
 	boardPage                 jira.BoardPage
 	sprintPage                jira.SprintPage
+	sprintPageErr             error
 	boardProjectKey           string
 	boardStartAt              int
 	boardMaxResults           int
@@ -1326,6 +1327,9 @@ func (f *fakeIssueSearcher) GetBoardSprints(_ context.Context, boardID int, stat
 		return jira.SprintPage{}, f.err
 	}
 	f.sprintBoardID = boardID
+	if f.sprintPageErr != nil {
+		return jira.SprintPage{}, f.sprintPageErr
+	}
 	f.sprintStates = append([]string(nil), states...)
 	f.sprintStartAt = startAt
 	f.sprintMaxResults = maxResults

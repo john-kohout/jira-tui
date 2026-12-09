@@ -687,6 +687,33 @@ func TestPlanningRefreshReloadsSprintGoalEditedInJira(t *testing.T) {
 	jiraSprints[1].Goal = "Ship importer v2"
 	searcher.sprintPage = jira.SprintPage{Sprints: jiraSprints, IsLast: true}
 
+	next, issueLoads := refreshPlanning(t, model)
+	if searcher.sprintBoardID != 100 {
+		t.Fatalf("r should reload board 100 sprints; got board %d", searcher.sprintBoardID)
+	}
+	if issueLoads != 1 {
+		t.Fatalf("r should load sprint issues once, after the sprint list; got %d loads", issueLoads)
+	}
+	if !next.sprintTotals(301).Loaded {
+		t.Fatalf("sprint issues did not reload; err=%v", next.sprintPlanErr)
+	}
+
+	next, _ = pressKey(t, next, "S")
+	next, _ = pressKey(t, next, "j")
+	next, _ = pressKey(t, next, "j")
+	next, _ = pressKey(t, next, "enter")
+	if next.sprintActionKind != worker.SprintActionGoal || next.sprintActionStage != sprintActionStageForm {
+		t.Fatalf("expected goal form; kind=%q stage=%v", next.sprintActionKind, next.sprintActionStage)
+	}
+	if got := next.sprintActionInputValue(0); got != "Ship importer v2" {
+		t.Fatalf("goal input = %q, want the goal Jira holds now", got)
+	}
+}
+
+// refreshPlanning presses r, runs every submitted worker request to completion, and counts the
+// sprint-issue loads submitted along the way.
+func refreshPlanning(t *testing.T, model Model) (Model, int) {
+	t.Helper()
 	next, cmd := pressKey(t, model, "r")
 	submitted, issueLoads := 0, 0
 	countSubmitted := func(cmd tea.Cmd) {
@@ -712,24 +739,39 @@ func TestPlanningRefreshReloadsSprintGoalEditedInJira(t *testing.T) {
 			t.Fatal("timed out waiting for refresh results")
 		}
 	}
-	if searcher.sprintBoardID != 100 {
-		t.Fatalf("r should reload board 100 sprints; got board %d", searcher.sprintBoardID)
-	}
-	if issueLoads != 1 {
-		t.Fatalf("r should load sprint issues once, after the sprint list; got %d loads", issueLoads)
-	}
-	if !next.sprintTotals(301).Loaded {
-		t.Fatalf("sprint issues did not reload; err=%v", next.sprintPlanErr)
-	}
+	return next, issueLoads
+}
 
-	next, _ = pressKey(t, next, "S")
-	next, _ = pressKey(t, next, "j")
-	next, _ = pressKey(t, next, "j")
-	next, _ = pressKey(t, next, "enter")
-	if next.sprintActionKind != worker.SprintActionGoal || next.sprintActionStage != sprintActionStageForm {
-		t.Fatalf("expected goal form; kind=%q stage=%v", next.sprintActionKind, next.sprintActionStage)
+func TestPlanningRefreshReloadsWhileOtherBoardSprintsLoad(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	searcher.sprintPage = jira.SprintPage{Sprints: planningFixtureSprints(), IsLast: true}
+	model := newPlanningModel(t, searcher, 0)
+	model.sprintPlanIssues = nil
+	model.activePlanningSprintReqIDs = map[int]int{9999: 200}
+	model.planningSprintsLoading = true
+
+	next, issueLoads := refreshPlanning(t, model)
+	if searcher.sprintBoardID != 100 {
+		t.Fatalf("r should reload board 100 sprints while board 200 loads; got board %d", searcher.sprintBoardID)
 	}
-	if got := next.sprintActionInputValue(0); got != "Ship importer v2" {
-		t.Fatalf("goal input = %q, want the goal Jira holds now", got)
+	if issueLoads != 1 || !next.sprintTotals(301).Loaded {
+		t.Fatalf("r should load sprint issues once; loads=%d loaded=%v", issueLoads, next.sprintTotals(301).Loaded)
+	}
+}
+
+func TestPlanningRefreshLoadsIssuesWhenSprintListFails(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	searcher.sprintIssues = planningFixtureIssues()
+	searcher.sprintPageErr = fmt.Errorf("boom")
+	model := newPlanningModel(t, searcher, 0)
+	model.sprintPlanIssues = nil
+
+	next, issueLoads := refreshPlanning(t, model)
+	if issueLoads != 1 || !next.sprintTotals(301).Loaded {
+		t.Fatalf("sprint issues should load from the cached sprint list; loads=%d loaded=%v", issueLoads, next.sprintTotals(301).Loaded)
+	}
+	if next.planningSprintsErr == nil {
+		t.Fatal("sprint list error should be kept")
 	}
 }
