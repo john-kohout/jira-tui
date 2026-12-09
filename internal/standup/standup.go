@@ -184,7 +184,7 @@ func Build(issues []jira.StandupIssue, opts Options) Report {
 	for _, issue := range issues {
 		item := buildItem(issue, report.WindowStart, opts.Now, staleAfter)
 		done := strings.EqualFold(issue.StatusCategory, "done")
-		if !item.Moved && (done || !(item.InProgress || item.Blocked)) {
+		if !item.Moved && (done || (!item.InProgress && !item.Blocked)) {
 			continue
 		}
 		name := assigneeName(issue.Assignee)
