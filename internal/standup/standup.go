@@ -174,9 +174,9 @@ func (r Report) Items() []Item {
 
 // Build groups tickets by assignee and flags movement, blockers, and stale
 // work. A ticket "moved" when it has non-Rank changelog entries, or a Jira
-// update not explained by a Rank change, inside the window. Open tickets are the ones still in progress, plus any
-// unfinished ticket that is blocked; finished or not-started tickets that did
-// not move are left out.
+// update not explained by a Rank change, inside the window. Open tickets are
+// the ones still in progress, plus any unfinished ticket that is blocked;
+// finished or not-started tickets that did not move are left out.
 func Build(issues []jira.StandupIssue, opts Options) Report {
 	opts = withDefaults(opts)
 	report := Report{WindowStart: WindowStart(opts.Now, opts.Window)}
