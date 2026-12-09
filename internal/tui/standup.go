@@ -14,7 +14,7 @@ import (
 )
 
 // standupLoadTimeoutFactor scales the per-request timeout to bound one whole
-// standup load: an active-sprint lookup, field metadata, a few
+// standup load: an active-sprint lookup, board columns, field metadata, a few
 // changelog-expanded search pages, and occasional changelog tail reads.
 const standupLoadTimeoutFactor = 4
 
