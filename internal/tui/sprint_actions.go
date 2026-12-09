@@ -372,7 +372,7 @@ func (m Model) closeSprintActionsAfterReview() (Model, tea.Cmd) {
 	partial := m.sprintActionPartial != nil && len(m.sprintActionPartial.MovedIssueKeys) > 0
 	m.resetSprintActions()
 	if partial {
-		return m.refreshPlanningAfterSprintWrite()
+		return m.refreshPlanningSprints()
 	}
 	return m, nil
 }
@@ -432,7 +432,7 @@ func (m Model) handleSprintWriteResult(result worker.Result) (Model, tea.Cmd) {
 	m.applySprintWriteLocally(*write)
 	m.resetSprintActions()
 	m.detailNotice = sprintWriteSuccessNotice(*write)
-	return m.refreshPlanningAfterSprintWrite()
+	return m.refreshPlanningSprints()
 }
 
 func sprintWriteSuccessNotice(write worker.SprintWriteResult) string {
@@ -508,21 +508,14 @@ func (m *Model) applySprintWriteLocally(write worker.SprintWriteResult) {
 	}
 }
 
-// refreshPlanningAfterSprintWrite reloads the board's sprints and sprint points so the panel
-// reflects Jira after a write.
-func (m Model) refreshPlanningAfterSprintWrite() (Model, tea.Cmd) {
+// refreshPlanningSprints reloads the board's sprints; the sprint points reload once they arrive.
+func (m Model) refreshPlanningSprints() (Model, tea.Cmd) {
 	boardID := m.sprintPlanningBoardID()
-	var cmds []tea.Cmd
-	if boardID > 0 {
-		m.planningSprintQueue = append(m.planningSprintQueue, boardID)
-		next, cmd := m.startQueuedPlanningSprintLoads()
-		m = next
-		cmds = append(cmds, cmd)
+	if boardID <= 0 {
+		return m, nil
 	}
-	next, cmd := m.startSprintPlanLoad(true)
-	m = next
-	cmds = append(cmds, cmd)
-	return m, tea.Batch(cmds...)
+	m.planningSprintQueue = append(m.planningSprintQueue, boardID)
+	return m.startQueuedPlanningSprintLoads()
 }
 
 // sprintErrorMessage explains sprint failures, calling out missing sprint permissions plainly.

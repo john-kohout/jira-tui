@@ -688,25 +688,38 @@ func TestPlanningRefreshReloadsSprintGoalEditedInJira(t *testing.T) {
 	searcher.sprintPage = jira.SprintPage{Sprints: jiraSprints, IsLast: true}
 
 	next, cmd := pressKey(t, model, "r")
-	submitted := 0
-	for _, msg := range runCmdMsgs(cmd) {
-		if _, ok := msg.(workSubmittedMsg); ok {
-			submitted++
+	submitted, issueLoads := 0, 0
+	countSubmitted := func(cmd tea.Cmd) {
+		for _, msg := range runCmdMsgs(cmd) {
+			if sub, ok := msg.(workSubmittedMsg); ok {
+				submitted++
+				if sub.kind == worker.KindGetSprintPlanning {
+					issueLoads++
+				}
+			}
 		}
 	}
+	countSubmitted(cmd)
 	deadline := time.After(2 * time.Second)
 	for submitted > 0 {
 		select {
 		case result := <-next.workers.Results():
-			updated, _ := next.Update(workerResultMsg{result: result})
-			next = updated.(Model)
+			var followUp tea.Cmd
+			next, followUp = next.handleWorkerResult(result)
 			submitted--
+			countSubmitted(followUp)
 		case <-deadline:
 			t.Fatal("timed out waiting for refresh results")
 		}
 	}
 	if searcher.sprintBoardID != 100 {
 		t.Fatalf("r should reload board 100 sprints; got board %d", searcher.sprintBoardID)
+	}
+	if issueLoads != 1 {
+		t.Fatalf("r should load sprint issues once, after the sprint list; got %d loads", issueLoads)
+	}
+	if !next.sprintTotals(301).Loaded {
+		t.Fatalf("sprint issues did not reload; err=%v", next.sprintPlanErr)
 	}
 
 	next, _ = pressKey(t, next, "S")

@@ -52,15 +52,10 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 		m = next
 		cmds = append(cmds, planningCmd)
 	}
-	if m.issueLayout == issueLayoutPlanning {
-		if planningCmd == nil && !m.planningSprintsLoading {
-			next, planCmd := m.refreshPlanningAfterSprintWrite()
-			m = next
-			cmds = append(cmds, planCmd)
-		} else if next, planCmd := m.startSprintPlanLoad(true); planCmd != nil {
-			m = next
-			cmds = append(cmds, planCmd)
-		}
+	if m.issueLayout == issueLayoutPlanning && planningCmd == nil && !m.planningSprintsLoading {
+		next, planCmd := m.refreshPlanningSprints()
+		m = next
+		cmds = append(cmds, planCmd)
 	}
 	return m, tea.Batch(cmds...)
 }
