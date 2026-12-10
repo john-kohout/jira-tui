@@ -559,9 +559,10 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   version/date, parent, and estimate fields, and keeps unsupported editable fields as disabled,
   searchable rows with an `Unsupported` state and option-source context.
 - Focused ticket detail keeps editable fields out of the `tab` cycle: `tab`/`shift+tab`, `←`/`→`,
-  and `h`/`l` move between sections. `↑` at the top of a section focuses a Status/Priority/Assignee
-  row, then the title; `↓`/`esc` move back. Only the focused row shows the `>` marker. Each field
-  also has its own letter (`s`, `t`, `p`, `u`).
+  and `h`/`l` move between sections. `↑` at the top of a section focuses the
+  Status/Priority/Assignee/Sprint/Team field row, then the title; `↓`/`esc` move back. Only the
+  focused row shows the `>` marker. Summary, Status, Priority, and Assignee also have their own
+  letters (`s`, `t`, `p`, `u`).
 - Key bindings should prefer one clear semantic path per workflow. Conventional navigation aliases
   are acceptable when they mean the same thing, but unrelated keys should not duplicate the same
   action; `tab` owns section movement, `enter` acts on the focused section, and single-letter keys
