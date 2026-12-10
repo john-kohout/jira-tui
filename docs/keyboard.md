@@ -64,13 +64,16 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 
 | Key | Action |
 | --- | --- |
-| `tab` / `shift+tab` | Move through fields and sections, including the Ticket Dashboard |
+| `tab` / `shift+tab`, `←` / `→`, `h` / `l` | Move between sections, or fields on the focused header line |
 | `j/k` | Scroll detail content or move inside focused lists |
-| `enter` | Edit or activate focused field/section |
+| `↑` / `↓` | From a section's top, move up through the header field lines, then the title |
+| `enter` | Activate focused section, or edit the focused field |
 | `.` | Open grouped Ticket Actions |
-| `d` / `m` / `h` / `l` | Jump to Overview, Comments, Hierarchy, or Links |
+| `d` / `m` | Jump to Overview or Comments |
 | `s` | Edit Summary |
+| `t` | Change Status |
 | `p` | Edit Priority |
+| `u` | Change Assignee |
 | `o` | Open Jira issue URL |
 | `c` | Copy Jira issue key |
 | `y`, `ctrl+o` | Copy Jira issue URL |
@@ -80,8 +83,8 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 | `esc` | Return to issue list |
 
 The ticket header's Sprint and Team fields (Team only when `queries.default_team_field_id` is set)
-are focusable like Status, Priority, and Assignee; `enter` opens the sprint picker or the team
-option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
+sit on the header's second line below Status, Priority, and Assignee; `↑`/`↓` return to the field last
+chosen on each line (its first field at first), and `enter` opens the sprint picker or the team option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
 the ticket from its sprint. It starts on the ticket's current sprint; when that sprint is unknown
 or not listed, no row is selected and `enter` asks you to choose one. `enter` also waits until
 sprints finish loading.

@@ -822,7 +822,7 @@ func TestHelpOverlayShowsActiveContextBindings(t *testing.T) {
 	model.loading = false
 	model.mode = modeDetail
 	model.width = 100
-	model.height = 60
+	model.height = 70
 	model.issues = []jira.Issue{{Key: "ABC-1"}}
 
 	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Text: "?", Code: '?'}))

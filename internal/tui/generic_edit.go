@@ -158,15 +158,7 @@ func (m Model) startGenericFieldEditor(fieldID string) (Model, tea.Cmd) {
 		m.detailNotice = "No Jira field selected."
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.priorityFocus = false
-	m.labelsFocus = false
-	m.componentsFocus = false
-	m.assigneeFocus = false
+	m.resetFieldPickers()
 	m.genericFieldFocus = true
 	m.genericFieldEditingID = fieldID
 	m.hydrateIssueEditMetadata(selected.Key)
@@ -174,9 +166,6 @@ func (m Model) startGenericFieldEditor(fieldID string) (Model, tea.Cmd) {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginGenericFieldEditing(metadata), nil
 		}
-	}
-	if m.genericFieldMetadataLoading && m.genericFieldMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeGenericFieldMetadataReqID = m.nextRequestID

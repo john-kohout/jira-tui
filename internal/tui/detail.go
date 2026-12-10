@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -703,7 +704,7 @@ func (m Model) renderDetailSummaryLine(width int) string {
 		value = " "
 	}
 	style := m.theme.Text.Bold(true)
-	if m.summaryFocus || m.focusedDetailTargetID() == "summary" {
+	if m.summaryFocus {
 		style = m.theme.Selected
 	}
 	if m.summaryMetadataLoading && m.summaryMetadataRequestKey == display.Key {
@@ -727,11 +728,13 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 		updated = formatTime(detail.Updated)
 	}
 	parts := []string{
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned")), m.focusedDetailTargetID() == "assignee"),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.focusedDetailTargetID() == "priority"),
+		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned")), m.assigneeFocus || m.detailFieldFocused("assignee")),
+		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.priorityFocus || m.detailFieldFocused("priority")),
 		m.detailMetaPart("Updated", updated),
 	}
-	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail, "")...)
+	for _, part := range m.detailSprintTeamParts(detail, hasDetail, "") {
+		parts = append(parts, part.text)
+	}
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
 		parts = append(parts, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
@@ -746,74 +749,116 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 	return ""
 }
 
+// detailStripPart is one rendered header entry; field is the editable field ID or empty.
+type detailStripPart struct {
+	field string
+	text  string
+}
+
+const detailStripSeparatorWidth = 3
+
 func (m Model) renderDetailControlStrip(width int) string {
+	separator := m.theme.Muted.Render(strings.Repeat(" ", detailStripSeparatorWidth))
+	var lines []string
+	for _, row := range m.detailControlStripRows(width) {
+		texts := make([]string, len(row))
+		for i, part := range row {
+			texts[i] = part.text
+		}
+		lines = append(lines, strings.Join(texts, separator))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// detailControlStripRows lays out the header lines; rendering and field-row
+// navigation both use it so arrow keys follow what is on screen.
+func (m Model) detailControlStripRows(width int) [][]detailStripPart {
 	selected, ok := m.selectedIssue()
 	if !ok {
-		return ""
+		return nil
 	}
 	detail, hasDetail := m.details[selected.Key]
 	display := m.displayIssueForDetail(selected, detail, hasDetail)
-	primary := []string{
-		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.focusedDetailTargetID() == "status"),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.focusedDetailTargetID() == "priority"),
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.focusedDetailTargetID() == "assignee"),
+	primary := []detailStripPart{
+		{"status", m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.transitionFocus || m.detailFieldFocused("status"))},
+		{"priority", m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.priorityFocus || m.detailFieldFocused("priority"))},
+		{"assignee", m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.assigneeFocus || m.detailFieldFocused("assignee"))},
 	}
-	secondary := []string{}
+	var secondary []detailStripPart
 	if hasDetail {
-		secondary = append(secondary, m.detailMetaPart("Updated", formatTime(detail.Updated)))
+		secondary = append(secondary, detailStripPart{"", m.detailMetaPart("Updated", formatTime(detail.Updated))})
 	}
 	secondary = append(secondary, m.detailSprintTeamParts(detail, hasDetail, " ▾")...)
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
-		secondary = append(secondary, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
+		secondary = append(secondary, detailStripPart{"", m.detailMetaPart("Reporter", shortName(detail.Reporter))})
 	}
-	separator := m.theme.Muted.Render("   ")
-	firstLine := strings.Join(primary, separator)
-	if lipgloss.Width(firstLine) > width {
-		for len(primary) > 0 {
-			line := strings.Join(primary, separator)
-			if lipgloss.Width(line) <= width {
-				firstLine = line
-				break
-			}
-			primary = primary[:len(primary)-1]
-		}
-		if lipgloss.Width(firstLine) > width {
-			return ""
-		}
+	primary = fitDetailStripRow(primary, width)
+	if len(primary) == 0 {
+		return nil
 	}
-	if len(secondary) == 0 {
-		return firstLine
+	rows := [][]detailStripPart{primary}
+	if secondary = fitDetailStripRow(secondary, width); len(secondary) > 0 {
+		rows = append(rows, secondary)
 	}
-	secondLine := strings.Join(secondary, separator)
-	for len(secondary) > 0 {
-		line := strings.Join(secondary, separator)
-		if lipgloss.Width(line) <= width {
-			secondLine = line
-			break
-		}
-		secondary = secondary[:len(secondary)-1]
-	}
-	if lipgloss.Width(secondLine) > width {
-		return firstLine
-	}
-	return firstLine + "\n" + secondLine
+	return rows
 }
 
-func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, editMarker string) []string {
+func fitDetailStripRow(parts []detailStripPart, width int) []detailStripPart {
+	for len(parts) > 0 && detailStripRowWidth(parts) > width {
+		parts = parts[:len(parts)-1]
+	}
+	return parts
+}
+
+func detailStripRowWidth(parts []detailStripPart) int {
+	total := 0
+	for i, part := range parts {
+		if i > 0 {
+			total += detailStripSeparatorWidth
+		}
+		total += lipgloss.Width(part.text)
+	}
+	return total
+}
+
+// detailFieldGrid returns the editable field IDs of each rendered header line,
+// in on-screen order; lines without editable fields are omitted.
+func (m Model) detailFieldGrid() [][]string {
+	var grid [][]string
+	for _, row := range m.detailControlStripRows(m.detailHeaderWidth()) {
+		var fields []string
+		for _, part := range row {
+			if part.field != "" {
+				fields = append(fields, part.field)
+			}
+		}
+		if len(fields) > 0 {
+			grid = append(grid, fields)
+		}
+	}
+	return grid
+}
+
+func (m Model) detailHeaderWidth() int {
+	return max(32, m.browserLayout(m.width).contentWidth-4)
+}
+
+func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, editMarker string) []detailStripPart {
 	if !hasDetail {
 		return nil
 	}
-	focused := m.focusedDetailTargetID()
-	var parts []string
-	if detail.SprintKnown || focused == "sprint" {
+	sprintFocused := m.sprintFocus || m.detailFieldFocused("sprint")
+	var parts []detailStripPart
+	if detail.SprintKnown || sprintFocused || m.fieldsFocus {
 		label := "Unknown"
 		if detail.SprintKnown {
 			label = detailSprintLabel(detail.Sprint)
 		}
-		parts = append(parts, m.detailMetaPartWithStyle("Sprint", label+editMarker, focused == "sprint"))
+		parts = append(parts, detailStripPart{"sprint", m.detailMetaPartWithStyle("Sprint", label+editMarker, sprintFocused)})
 	}
 	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
-		parts = append(parts, m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, focused == "team"))
+		teamFocused := (m.genericFieldFocus && m.genericFieldEditingID == m.defaultTeamFieldID) || m.detailFieldFocused("team")
+		parts = append(parts, detailStripPart{"team", m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, teamFocused)})
 	}
 	return parts
 }
@@ -1116,32 +1161,8 @@ func (m Model) detailSections() []detailSection {
 
 func (m Model) detailTargets() []detailTarget {
 	sections := m.detailSections()
-	targets := make([]detailTarget, 0, len(sections)+3)
+	targets := make([]detailTarget, 0, len(sections))
 	for _, section := range sections {
-		if section.ID == "overview" {
-			targets = append(targets, detailTarget{
-				ID:      section.ID,
-				Label:   section.Label,
-				Kind:    detailTargetSection,
-				Section: section,
-			})
-			break
-		}
-	}
-	targets = append(targets,
-		detailTarget{ID: "summary", Label: "Summary", Kind: detailTargetField},
-		detailTarget{ID: "status", Label: "Status", Kind: detailTargetField},
-		detailTarget{ID: "priority", Label: "Priority", Kind: detailTargetField},
-		detailTarget{ID: "assignee", Label: "Assignee", Kind: detailTargetField},
-		detailTarget{ID: "sprint", Label: "Sprint", Kind: detailTargetField},
-	)
-	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
-		targets = append(targets, detailTarget{ID: "team", Label: "Team", Kind: detailTargetField})
-	}
-	for _, section := range sections {
-		if section.ID == "overview" {
-			continue
-		}
 		targets = append(targets, detailTarget{
 			ID:      section.ID,
 			Label:   section.Label,
@@ -1275,8 +1296,11 @@ func (m Model) renderDetailTab(section detailSection, active bool, compact bool)
 	if section.Badge != "" {
 		label += " " + section.Badge
 	}
-	if active {
+	if active && !m.fieldsFocus && !m.summaryFocus {
 		return m.theme.Selected.Render("> " + label)
+	}
+	if active {
+		return m.theme.Text.Underline(true).Render(label)
 	}
 	return m.theme.Muted.Render(label)
 }
@@ -1289,6 +1313,7 @@ func (m *Model) moveDetailFocus(delta int) {
 	}
 	m.saveDetailSectionOffset()
 	m.detailFocus = (m.detailFocus + delta + len(targets)) % len(targets)
+	m.fieldsFocus = false
 	m.linkFocus = false
 	m.hierarchyFocus = false
 	m.actionFocus = false
@@ -1297,55 +1322,13 @@ func (m *Model) moveDetailFocus(delta int) {
 	m.assigneeFocus = false
 	m.summaryFocus = false
 	m.worklogListFocus = false
-	m.restoreDetailSectionOffset()
-}
-
-func (m *Model) moveDetailSectionFocus(delta int) {
-	targets := m.detailTargets()
-	if len(targets) == 0 {
-		m.detailFocus = 0
-		return
-	}
-	m.saveDetailSectionOffset()
-	start := clamp(m.detailFocus, 0, len(targets)-1)
-	for step := 1; step <= len(targets); step++ {
-		index := (start + delta*step + len(targets)*step) % len(targets)
-		if targets[index].Kind == detailTargetSection {
-			m.detailFocus = index
-			break
-		}
-	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.priorityFocus = false
-	m.assigneeFocus = false
-	m.summaryFocus = false
-	m.worklogListFocus = false
+	m.commentFocus = false
 	m.restoreDetailSectionOffset()
 }
 
 func (m Model) activateFocusedDetailTarget() (Model, tea.Cmd) {
 	target, ok := m.focusedDetailTarget()
 	if !ok {
-		return m, nil
-	}
-	if target.Kind == detailTargetField {
-		switch target.ID {
-		case "summary":
-			return m.startSummaryEditor()
-		case "status":
-			return m.startStatusTransitionPicker()
-		case "assignee":
-			return m.startAssigneePicker()
-		case "priority":
-			return m.startPriorityEditor()
-		case "sprint":
-			return m.startSprintPicker()
-		case "team":
-			return m.startGenericFieldEditor(m.defaultTeamFieldID)
-		}
 		return m, nil
 	}
 	section := target.Section
@@ -1962,14 +1945,40 @@ func (m *Model) focusStatusTransitions() {
 	m.jumpDetailSection("Status")
 }
 
+// resetFieldPickers closes every field picker and abandons their pending
+// loads, so a late result cannot reopen a picker behind the one being started.
+func (m *Model) resetFieldPickers() {
+	m.linkFocus = false
+	m.hierarchyFocus = false
+	m.actionFocus = false
+	m.transitionFocus = false
+	m.priorityFocus = false
+	m.summaryFocus = false
+	m.labelsFocus = false
+	m.componentsFocus = false
+	m.assigneeFocus = false
+	m.sprintFocus = false
+	m.genericFieldFocus = false
+	m.transitionLoading = false
+	m.summaryMetadataLoading = false
+	m.priorityMetadataLoading = false
+	m.labelsMetadataLoading = false
+	m.componentsMetadataLoading = false
+	m.genericFieldMetadataLoading = false
+	m.activeTransitionsReqID = 0
+	m.activeSummaryMetadataReqID = 0
+	m.activePriorityMetadataReqID = 0
+	m.activeLabelsMetadataReqID = 0
+	m.activeComponentsMetadataReqID = 0
+	m.activeGenericFieldMetadataReqID = 0
+}
+
 func (m Model) startStatusTransitionPicker() (Model, tea.Cmd) {
 	selected, ok := m.selectedIssue()
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
+	m.resetFieldPickers()
 	m.jumpDetailSection("Status")
 	m.hydrateIssueTransitions(selected.Key)
 	if transitions := m.transitions[selected.Key]; len(transitions) > 0 {
@@ -1980,15 +1989,11 @@ func (m Model) startStatusTransitionPicker() (Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	if m.transitionLoading && m.transitionRequestKey == selected.Key {
-		return m, nil
-	}
 	m.nextRequestID++
 	m.activeTransitionsReqID = m.nextRequestID
 	m.transitionRequestKey = selected.Key
 	m.transitionLoading = true
 	m.transitionErr = nil
-	m.transitionFocus = false
 	m.detailNotice = "Loading status transitions for " + selected.Key + "."
 	return m, m.submitIssueTransitions(m.activeTransitionsReqID, selected.Key)
 }
@@ -2397,21 +2402,13 @@ func (m Model) startPriorityEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.labelsFocus = false
+	m.resetFieldPickers()
 	m.priorityFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginPriorityEditing(metadata), nil
 		}
-	}
-	if m.priorityMetadataLoading && m.priorityMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activePriorityMetadataReqID = m.nextRequestID
@@ -2448,22 +2445,13 @@ func (m Model) startLabelsEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.priorityFocus = false
-	m.assigneeFocus = false
+	m.resetFieldPickers()
 	m.labelsFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginLabelsEditing(metadata), nil
 		}
-	}
-	if m.labelsMetadataLoading && m.labelsMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeLabelsMetadataReqID = m.nextRequestID
@@ -2529,23 +2517,13 @@ func (m Model) startComponentsEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.priorityFocus = false
-	m.labelsFocus = false
-	m.assigneeFocus = false
+	m.resetFieldPickers()
 	m.componentsFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginComponentsEditing(metadata), nil
 		}
-	}
-	if m.componentsMetadataLoading && m.componentsMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeComponentsMetadataReqID = m.nextRequestID
@@ -2678,12 +2656,7 @@ func (m Model) submitSelectedPriority() (Model, tea.Cmd) {
 }
 
 func (m Model) startAssigneePicker() (Model, tea.Cmd) {
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.priorityFocus = false
-	m.summaryFocus = false
+	m.resetFieldPickers()
 	m.assigneeFocus = true
 	m.assigneeQuery = ""
 	m.assigneeQueryEditor = newUserSearchInput("")
@@ -2803,10 +2776,8 @@ func (m Model) startSummaryEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
+	m.resetFieldPickers()
+	m.fieldsFocus = false
 	m.summaryFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
@@ -2818,9 +2789,6 @@ func (m Model) startSummaryEditor() (Model, tea.Cmd) {
 			m.beginSummaryEditing()
 			return m, nil
 		}
-	}
-	if m.summaryMetadataLoading && m.summaryMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeSummaryMetadataReqID = m.nextRequestID
@@ -3315,6 +3283,151 @@ func (m Model) currentDetailLinks() []detailLink {
 	return detailLinks(detail)
 }
 
+// detailFields lists the editable header fields; Team only when a team field is configured.
+func (m Model) detailFields() []string {
+	fields := []string{"status", "priority", "assignee", "sprint"}
+	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
+		fields = append(fields, "team")
+	}
+	return fields
+}
+
+func (m Model) selectedDetailFieldID() string {
+	fields := m.detailFields()
+	return fields[clamp(m.selectedDetailField, 0, len(fields)-1)]
+}
+
+func (m *Model) selectDetailField(id string) {
+	for index, field := range m.detailFields() {
+		if field == id {
+			m.selectedDetailField = index
+			m.detailLineSelection[detailFieldLine(id)] = id
+			return
+		}
+	}
+}
+
+// detailFieldLine is the header line a field renders on: 0 for
+// Status/Priority/Assignee, 1 for Sprint/Team.
+func detailFieldLine(id string) int {
+	if id == "sprint" || id == "team" {
+		return 1
+	}
+	return 0
+}
+
+// detailFieldPosition locates the selected field in the grid, falling back to
+// the first field (ok false) when the selection is not on screen.
+func (m Model) detailFieldPosition(grid [][]string) (row, col int, ok bool) {
+	id := m.selectedDetailFieldID()
+	for row, fields := range grid {
+		for col, field := range fields {
+			if field == id {
+				return row, col, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// enterDetailFieldRow selects the field last chosen on that header line, or the
+// line's first field when it was never visited or is no longer on screen.
+func (m *Model) enterDetailFieldRow(fields []string) {
+	remembered := m.detailLineSelection[detailFieldLine(fields[0])]
+	if slices.Contains(fields, remembered) {
+		m.selectDetailField(remembered)
+		return
+	}
+	m.selectDetailField(fields[0])
+}
+
+// focusDetailFields enters the bottom header line from below or the top one
+// from above. It reports false and leaves focus alone when no field is on screen.
+func (m *Model) focusDetailFields(fromBelow bool) bool {
+	m.fieldsFocus = true
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		m.fieldsFocus = false
+		return false
+	}
+	target := 0
+	if fromBelow {
+		target = len(grid) - 1
+	}
+	m.enterDetailFieldRow(grid[target])
+	return true
+}
+
+func (m *Model) moveDetailField(delta int) {
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		return
+	}
+	row, col, _ := m.detailFieldPosition(grid)
+	fields := grid[row]
+	m.selectDetailField(fields[(col+delta+len(fields))%len(fields)])
+}
+
+// moveDetailFieldLine enters the header line above or below, and reports false
+// when there is no such line.
+func (m *Model) moveDetailFieldLine(delta int) bool {
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		return false
+	}
+	row, _, _ := m.detailFieldPosition(grid)
+	target := row + delta
+	if target < 0 || target >= len(grid) {
+		return false
+	}
+	m.enterDetailFieldRow(grid[target])
+	return true
+}
+
+func (m Model) detailFieldFocused(id string) bool {
+	return m.fieldsFocus && !m.transitionFocus && !m.priorityFocus && !m.assigneeFocus && !m.sprintFocus && !m.genericFieldFocus && m.selectedDetailFieldID() == id
+}
+
+func (m Model) editFocusedDetailField() (Model, tea.Cmd) {
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		return m, nil
+	}
+	row, col, _ := m.detailFieldPosition(grid)
+	m.selectDetailField(grid[row][col])
+	switch m.selectedDetailFieldID() {
+	case "priority":
+		return m.startPriorityEditor()
+	case "assignee":
+		return m.startAssigneePicker()
+	case "sprint":
+		return m.startSprintPicker()
+	case "team":
+		return m.startGenericFieldEditor(m.defaultTeamFieldID)
+	default:
+		return m.startStatusTransitionPicker()
+	}
+}
+
+// detailSectionAtTop reports whether up should leave the section for the
+// Fields row: content is scrolled to the top and no list selection can move up.
+func (m Model) detailSectionAtTop() bool {
+	if m.detailOffset > 0 {
+		return false
+	}
+	switch {
+	case m.canUseLinkSelection():
+		return m.selectedLink <= 0
+	case m.canUseActionSelection():
+		return m.selectedAction <= 0
+	case m.canUseClaudeSelection():
+		return m.selectedClaudeAction <= 0
+	case m.canMoveHierarchySelection():
+		return m.selectedHierarchy <= 0
+	}
+	return true
+}
+
 func (m *Model) jumpDetailSection(title string) {
 	m.saveDetailSectionOffset()
 	for index, target := range m.detailTargets() {
@@ -3322,6 +3435,7 @@ func (m *Model) jumpDetailSection(title string) {
 			continue
 		}
 		if strings.EqualFold(target.Label, title) || strings.EqualFold(target.ID, title) {
+			m.fieldsFocus = false
 			m.detailFocus = index
 			m.restoreDetailSectionOffset()
 			return

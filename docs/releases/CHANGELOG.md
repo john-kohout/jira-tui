@@ -8,10 +8,10 @@ All notable changes to this project should be recorded here.
   sprint, else its latest closed sprint marked `(closed)`, else `None`; the Sprint field is found
   from Jira field metadata. Team shows the `queries.default_team_field_id` value and is hidden when
   that field is not configured. Single-select team fields now show their option value.
-- Sprint and Team are editable from the ticket header like Status, Priority, and Assignee: focus
-  the field and press `enter`. The sprint picker lists the board's active and future sprints plus
-  Backlog (remove from sprint), starts on the ticket's current sprint (or on no row when that
-  sprint is unknown or not listed), and loads sprints from any view. Team edits the configured team
+- Sprint and Team are editable from the ticket header like Status, Priority, and Assignee: move to
+  the field in the field row and press `enter`. The sprint picker lists the board's active and
+  future sprints plus Backlog (remove from sprint), starts on the ticket's current sprint (or on no
+  row when that sprint is unknown or not listed), and loads sprints from any view. Team edits the configured team
   field with its Jira options.
 - Fixed `jira config` saves replacing every saved view with the defaults.
 - Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
@@ -23,6 +23,9 @@ All notable changes to this project should be recorded here.
   pick another key such as `alt+s`.
 - Added a Backlog layout (`L`) that groups the current view by sprint like Jira's board backlog,
   with local assignee (`@`) and label (`#`) filters. It loads up to 500 issues.
+- Changed ticket detail navigation: `tab`, `←`/`→`, and `h`/`l` move between sections (`h`/`l` no
+  longer jump to Hierarchy/Links), `↑` reaches the Status/Priority/Assignee and Sprint/Team header lines
+  and then the title, and `t`/`u` change Status/Assignee alongside `s`/`p`.
 
 - Added Default Team Field ID, Default Team ID, and Default Team Name fields to the `jira config`
   editor so the `queries.default_team_*` settings no longer require hand-editing `config.toml`.

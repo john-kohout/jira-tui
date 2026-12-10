@@ -26,18 +26,9 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 		m, cmd = m.loadPlanningMetadata()
 	}
 	choices := m.sprintChoices()
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.priorityFocus = false
-	m.labelsFocus = false
-	m.componentsFocus = false
-	m.genericFieldFocus = false
-	m.assigneeFocus = false
+	m.resetFieldPickers()
 	m.issueLinkFocus = false
 	m.worklogFocus = false
-	m.summaryFocus = false
 	m.sprintFocus = true
 	m.selectedSprint = m.currentSprintChoiceIndex(choices)
 	m.detailNotice = ""

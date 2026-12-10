@@ -248,6 +248,9 @@ type createState struct {
 	issueLinkDeleteTarget        string
 	userSearchCache              *ttlcache.Cache[string, []jira.User]
 	summaryFocus                 bool
+	fieldsFocus                  bool
+	selectedDetailField          int
+	detailLineSelection          [2]string
 	summaryEditing               bool
 	summaryDraft                 string
 	summaryDirty                 bool
@@ -688,7 +691,6 @@ const (
 )
 
 const (
-	detailTargetField   detailTargetKind = "field"
 	detailTargetSection detailTargetKind = "section"
 )
 
@@ -1357,6 +1359,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.detailNotice = ""
 					return m, nil
 				}
+				if m.fieldsFocus {
+					m.fieldsFocus = false
+					return m, nil
+				}
 				if len(m.detailBackStack) > 0 {
 					return m.popDetailBackStack()
 				}
@@ -1372,6 +1378,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.issueLinkFocus = false
 				m.worklogFocus = false
 				m.summaryFocus = false
+				m.fieldsFocus = false
 				m.detailNotice = ""
 				m.resumeStandup()
 			}
@@ -1430,17 +1437,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "[", "shift+tab", "backtab":
+			if m.mode == modeDetail && m.fieldsFocus && !m.transitionFocus && !m.priorityFocus {
+				m.moveDetailField(-1)
+				return m, nil
+			}
 			if m.mode == modeDetail {
 				m.moveDetailFocus(-1)
 				return m, nil
 			}
 			return m.switchView(-1)
 		case "]", "tab":
+			if m.mode == modeDetail && m.fieldsFocus && !m.transitionFocus && !m.priorityFocus {
+				m.moveDetailField(1)
+				return m, nil
+			}
 			if m.mode == modeDetail {
 				m.moveDetailFocus(1)
 				return m, nil
 			}
 			return m.switchView(1)
+		case "left", "right", "h", "l":
+			if m.mode == modeDetail && !m.summaryFocus && !m.transitionFocus && !m.priorityFocus {
+				delta := 1
+				if msg.String() == "left" || msg.String() == "h" {
+					delta = -1
+				}
+				if m.fieldsFocus {
+					m.moveDetailField(delta)
+				} else {
+					m.moveDetailFocus(delta)
+				}
+				return m, nil
+			}
 		case "o":
 			if m.mode == modeDetail && m.linkFocus {
 				return m.openSelectedDetailLink()
@@ -1490,6 +1518,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.mode == modeDetail {
 				return m.startPriorityEditor()
 			}
+		case "t":
+			if m.mode == modeDetail {
+				return m.startStatusTransitionPicker()
+			}
+		case "u":
+			if m.mode == modeDetail {
+				return m.startAssigneePicker()
+			}
 		case "enter":
 			if m.mode == modeDetail && m.linkFocus {
 				return m.openSelectedDetailLink()
@@ -1537,6 +1573,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.startCommentComposer()
 				return m, nil
 			}
+			if m.mode == modeDetail && m.fieldsFocus {
+				return m.editFocusedDetailField()
+			}
 			if m.mode == modeDetail {
 				return m.activateFocusedDetailTarget()
 			}
@@ -1544,6 +1583,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.mode = modeDetail
 				m.resetDetailScroll()
 				m.detailFocus = 0
+				m.fieldsFocus = false
+				m.summaryFocus = false
 				m.detailBackStack = nil
 				m.linkFocus = false
 				m.detailNotice = ""
@@ -1593,6 +1634,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				if m.commentFocus {
 					m.moveSelectedComment(-1)
+					return m, nil
+				}
+				if m.summaryFocus {
+					return m, nil
+				}
+				if m.fieldsFocus {
+					if !m.moveDetailFieldLine(-1) {
+						m.fieldsFocus = false
+						m.summaryFocus = true
+					}
+					return m, nil
+				}
+				if m.detailSectionAtTop() && m.focusDetailFields(true) {
 					return m, nil
 				}
 				if m.canUseLinkSelection() {
@@ -1660,6 +1714,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				if m.commentFocus {
 					m.moveSelectedComment(1)
+					return m, nil
+				}
+				if m.summaryFocus {
+					if m.focusDetailFields(false) {
+						m.summaryFocus = false
+					}
+					return m, nil
+				}
+				if m.fieldsFocus {
+					if !m.moveDetailFieldLine(1) {
+						m.fieldsFocus = false
+					}
 					return m, nil
 				}
 				if m.canUseLinkSelection() {
@@ -1783,22 +1849,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.ensureSelectionVisible(m.currentLayoutRows())
 			return m.startSelectedIssuePrefetch()
-		case "l":
-			if m.mode == modeDetail {
-				m.focusDetailLinks()
-				return m, nil
-			}
-		case "h":
-			if m.mode == modeDetail {
-				m.linkFocus = false
-				m.hierarchyFocus = false
-				m.actionFocus = false
-				m.transitionFocus = false
-				m.priorityFocus = false
-				m.assigneeFocus = false
-				m.jumpDetailSection("Hierarchy")
-				return m, nil
-			}
 		case "m":
 			if m.mode == modeDetail {
 				m.linkFocus = false
@@ -1811,7 +1861,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			if m.mode == modeDetail {
+			if m.mode == modeDetail && (m.linkFocus || m.canUseLinkSelection()) {
 				m.selectDetailLinkNumber(msg.String())
 				return m, nil
 			}
