@@ -3257,7 +3257,6 @@ func (m Model) currentDetailLinks() []detailLink {
 	return detailLinks(detail)
 }
 
-// detailFields lists the Fields row, in tab order.
 var detailFields = []string{"status", "priority", "assignee"}
 
 func (m *Model) moveDetailField(delta int) {
