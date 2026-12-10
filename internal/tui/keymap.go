@@ -476,13 +476,13 @@ func summaryBindings() []keyBinding {
 	return []keyBinding{
 		{Keys: []string{"esc"}, Label: "leave", Description: "Leave summary focus or cancel summary editing.", Group: "Navigation", Footer: true},
 		{Keys: []string{"enter"}, Label: "edit/save", Description: "Edit the summary or save the summary draft.", Group: "Summary", Footer: true},
-		{Keys: []string{"down", "j"}, FooterKey: "↓", Label: "fields", Description: "Move down to the Status, Priority, and Assignee row.", Group: "Navigation", Footer: true},
+		{Keys: []string{"down", "j"}, FooterKey: "↓", Label: "fields", Description: "Move down to the field row (Status, Priority, Assignee, Sprint, Team).", Group: "Navigation", Footer: true},
 	}
 }
 
 func fieldsRowBindings() []keyBinding {
 	return []keyBinding{
-		{Keys: []string{"tab", "shift+tab", "left", "right", "h", "l"}, FooterKey: "tab", Label: "field", Description: "Move between Status, Priority, Assignee; also left/right, h/l.", Group: "Fields", Footer: true},
+		{Keys: []string{"tab", "shift+tab", "left", "right", "h", "l"}, FooterKey: "tab", Label: "field", Description: "Move between fields; also left/right, h/l.", Group: "Fields", Footer: true},
 		{Keys: []string{"enter"}, Label: "edit", Description: "Edit the focused field.", Group: "Fields", Footer: true},
 		{Keys: []string{"up", "k"}, FooterKey: "↑", Label: "title", Description: "Move up to the title.", Group: "Navigation", Footer: true},
 		{Keys: []string{"down", "j", "esc"}, FooterKey: "↓", Label: "sections", Description: "Move back down to the sections.", Group: "Navigation", Footer: true},

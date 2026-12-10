@@ -803,17 +803,18 @@ func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, ed
 	if !hasDetail {
 		return nil
 	}
-	focused := m.focusedDetailTargetID()
+	sprintFocused := m.sprintFocus || m.detailFieldFocused("sprint")
 	var parts []string
-	if detail.SprintKnown || focused == "sprint" {
+	if detail.SprintKnown || sprintFocused {
 		label := "Unknown"
 		if detail.SprintKnown {
 			label = detailSprintLabel(detail.Sprint)
 		}
-		parts = append(parts, m.detailMetaPartWithStyle("Sprint", label+editMarker, focused == "sprint"))
+		parts = append(parts, m.detailMetaPartWithStyle("Sprint", label+editMarker, sprintFocused))
 	}
 	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
-		parts = append(parts, m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, focused == "team"))
+		teamFocused := (m.genericFieldFocus && m.genericFieldEditingID == m.defaultTeamFieldID) || m.detailFieldFocused("team")
+		parts = append(parts, m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, teamFocused))
 	}
 	return parts
 }
@@ -3257,22 +3258,39 @@ func (m Model) currentDetailLinks() []detailLink {
 	return detailLinks(detail)
 }
 
-var detailFields = []string{"status", "priority", "assignee"}
+// detailFields lists the field row in order; Team only when a team field is configured.
+func (m Model) detailFields() []string {
+	fields := []string{"status", "priority", "assignee", "sprint"}
+	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
+		fields = append(fields, "team")
+	}
+	return fields
+}
+
+func (m Model) selectedDetailFieldID() string {
+	fields := m.detailFields()
+	return fields[clamp(m.selectedDetailField, 0, len(fields)-1)]
+}
 
 func (m *Model) moveDetailField(delta int) {
-	m.selectedDetailField = (m.selectedDetailField + delta + len(detailFields)) % len(detailFields)
+	count := len(m.detailFields())
+	m.selectedDetailField = (clamp(m.selectedDetailField, 0, count-1) + delta + count) % count
 }
 
 func (m Model) detailFieldFocused(id string) bool {
-	return m.fieldsFocus && !m.transitionFocus && !m.priorityFocus && !m.assigneeFocus && detailFields[clamp(m.selectedDetailField, 0, len(detailFields)-1)] == id
+	return m.fieldsFocus && !m.transitionFocus && !m.priorityFocus && !m.assigneeFocus && !m.sprintFocus && !m.genericFieldFocus && m.selectedDetailFieldID() == id
 }
 
 func (m Model) editFocusedDetailField() (Model, tea.Cmd) {
-	switch detailFields[clamp(m.selectedDetailField, 0, len(detailFields)-1)] {
+	switch m.selectedDetailFieldID() {
 	case "priority":
 		return m.startPriorityEditor()
 	case "assignee":
 		return m.startAssigneePicker()
+	case "sprint":
+		return m.startSprintPicker()
+	case "team":
+		return m.startGenericFieldEditor(m.defaultTeamFieldID)
 	default:
 		return m.startStatusTransitionPicker()
 	}

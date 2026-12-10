@@ -92,15 +92,47 @@ func TestDetailHeaderShowsSprintAndTeam(t *testing.T) {
 	}
 }
 
-func focusDetailTargetForTest(t *testing.T, model *Model, id string) {
+func pressKeyForTest(t *testing.T, model Model, key tea.Key) Model {
 	t.Helper()
-	for index, target := range model.detailTargets() {
-		if target.ID == id {
-			model.detailFocus = index
-			return
-		}
+	updated, _ := model.Update(tea.KeyPressMsg(key))
+	return updated.(Model)
+}
+
+// fieldRowOrderForTest presses up to reach the field row, then tab through it,
+// recording which field each press highlights until the row wraps.
+func fieldRowOrderForTest(t *testing.T, model Model) (Model, []string) {
+	t.Helper()
+	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
+	if !model.fieldsFocus {
+		t.Fatal("up at the top of Overview should focus the field row")
 	}
-	t.Fatalf("detail target %q not found in %#v", id, model.detailTargets())
+	var order []string
+	for range 8 {
+		for _, id := range []string{"status", "priority", "assignee", "sprint", "team"} {
+			if model.detailFieldFocused(id) {
+				order = append(order, id)
+			}
+		}
+		if len(order) > 1 && order[len(order)-1] == order[0] {
+			return model, order[:len(order)-1]
+		}
+		model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyTab})
+	}
+	t.Fatalf("field row did not wrap: %v", order)
+	return model, nil
+}
+
+func focusDetailFieldForTest(t *testing.T, model Model, id string) Model {
+	t.Helper()
+	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
+	for range 8 {
+		if model.detailFieldFocused(id) {
+			return model
+		}
+		model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyTab})
+	}
+	t.Fatalf("field %q not reachable with tab from the field row", id)
+	return model
 }
 
 func pressEnter(t *testing.T, model Model) (Model, tea.Cmd) {
@@ -109,24 +141,15 @@ func pressEnter(t *testing.T, model Model) (Model, tea.Cmd) {
 	return updated.(Model), cmd
 }
 
-func TestDetailTargetsIncludeSprintAndConfiguredTeam(t *testing.T) {
+func TestDetailFieldRowIncludesSprintAndConfiguredTeam(t *testing.T) {
 	withoutTeam := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "")
-	ids := []string{}
-	for _, target := range withoutTeam.detailTargets() {
-		ids = append(ids, target.ID)
-	}
-	joined := strings.Join(ids, ",")
-	if !strings.Contains(joined, "status,priority,assignee,sprint") || strings.Contains(joined, "team") {
-		t.Fatalf("targets without team field = %s, want sprint after assignee and no team", joined)
+	if _, order := fieldRowOrderForTest(t, withoutTeam); strings.Join(order, ",") != "status,priority,assignee,sprint" {
+		t.Fatalf("field row without team field = %v, want sprint after assignee and no team", order)
 	}
 
 	withTeam := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "customfield_10104")
-	ids = ids[:0]
-	for _, target := range withTeam.detailTargets() {
-		ids = append(ids, target.ID)
-	}
-	if joined := strings.Join(ids, ","); !strings.Contains(joined, "assignee,sprint,team") {
-		t.Fatalf("targets with team field = %s, want team after sprint", joined)
+	if _, order := fieldRowOrderForTest(t, withTeam); strings.Join(order, ",") != "status,priority,assignee,sprint,team" {
+		t.Fatalf("field row with team field = %v, want team after sprint", order)
 	}
 }
 
@@ -140,7 +163,7 @@ func TestFocusedSprintFieldOpensPickerOnCurrentSprintWithBacklog(t *testing.T) {
 		{ID: 300, BoardID: 100, Name: "Platform Sprint 24", State: "active"},
 		{ID: 301, BoardID: 100, Name: "Platform Sprint 25", State: "future"},
 	}}
-	focusDetailTargetForTest(t, &model, "sprint")
+	model = focusDetailFieldForTest(t, model, "sprint")
 	if strip := model.renderDetailControlStrip(200); !strings.Contains(strip, "Sprint Platform Sprint 25 ▾") {
 		t.Fatalf("control strip %q should show the sprint as an editable field", strip)
 	}
@@ -296,7 +319,7 @@ func TestFocusedTeamFieldOpensTeamEditorAndPatchesHeader(t *testing.T) {
 		Issue:       jira.Issue{TeamID: "10500", TeamName: "Platform"},
 		SprintKnown: true,
 	}, "customfield_10104")
-	focusDetailTargetForTest(t, &model, "team")
+	model = focusDetailFieldForTest(t, model, "team")
 
 	next, _ := pressEnter(t, model)
 	if !next.genericFieldFocus || next.genericFieldEditingID != "customfield_10104" {

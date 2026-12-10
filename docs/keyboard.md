@@ -83,7 +83,7 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 | `esc` | Return to issue list |
 
 The ticket header's Sprint and Team fields (Team only when `queries.default_team_field_id` is set)
-are focusable like Status, Priority, and Assignee; `enter` opens the sprint picker or the team
+sit in the field row after Status, Priority, and Assignee; `enter` opens the sprint picker or the team
 option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
 the ticket from its sprint. It starts on the ticket's current sprint; when that sprint is unknown
 or not listed, no row is selected and `enter` asks you to choose one. `enter` also waits until

@@ -372,7 +372,7 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 	if footer := next.renderModelFooterHelp(next.browserLayout(next.width)); !strings.Contains(footer, "tab field") || !strings.Contains(footer, "enter edit") || !strings.Contains(footer, "↓ sections") {
 		t.Fatalf("field row footer = %q", footer)
 	}
-	for _, want := range []string{"priority", "assignee", "status"} {
+	for _, want := range []string{"priority", "assignee", "sprint", "status"} {
 		next = press(next, tab)
 		if !next.detailFieldFocused(want) {
 			t.Fatalf("tab in field row should focus %s, selected=%d", want, next.selectedDetailField)
@@ -382,8 +382,8 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 		t.Fatalf("tab in field row moved the section to %q", got)
 	}
 	next = press(next, tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
-	if !next.detailFieldFocused("assignee") {
-		t.Fatalf("shift+tab should wrap back to assignee, selected=%d", next.selectedDetailField)
+	if !next.detailFieldFocused("sprint") {
+		t.Fatalf("shift+tab should wrap back to sprint, selected=%d", next.selectedDetailField)
 	}
 
 	title := press(next, up)
