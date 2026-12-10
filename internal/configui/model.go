@@ -552,11 +552,12 @@ func (m Model) renderMenu(layout layout) string {
 			cursor = ">"
 		}
 		line := fmt.Sprintf("%s %s", cursor, sectionLabels[section])
-		if section == m.section {
+		switch section {
+		case m.section:
 			line = m.theme.Selected.Render(line)
-		} else if section == sectionSave {
+		case sectionSave:
 			line = m.theme.Success.Render(line)
-		} else if section == sectionQuit {
+		case sectionQuit:
 			line = m.theme.Muted.Render(line)
 		}
 		b.WriteString(line)
@@ -1143,7 +1144,7 @@ func renderOptionPicker(theme ui.Theme, value string, options []string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
 	rendered := make([]string, 0, len(options))
 	for _, option := range options {
-		text := option
+		var text string
 		if strings.EqualFold(option, value) {
 			text = theme.Selected.Render(option)
 		} else {
