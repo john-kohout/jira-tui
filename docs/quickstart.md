@@ -58,7 +58,7 @@ Open a ticket with `enter`, then:
 - Press `tab` / `shift+tab` to move through detail sections.
 - Press `.` for Ticket Actions.
 - Press `s`, `t`, `p`, or `u` to edit Summary, Status, Priority, or Assignee.
-- Or press `↑` at the top of a section to reach the field row, then `tab` and `enter` to edit.
+- Or press `↑` at the top of a section to reach the header fields, `tab` along a line, `enter` to edit.
 
 ## 7. Keep Jira Visible
 

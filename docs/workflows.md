@@ -45,9 +45,9 @@ This does not rewrite your JQL. It loads hierarchy around the selected issue.
 
 1. Select a ticket and press `enter`.
 2. Use `tab` / `shift+tab`, `←` / `→`, or `h` / `l` to move through sections.
-3. Press `↑` at the top of a section to reach the Status, Priority, Assignee, and Sprint row (plus
-   Team when configured); `tab` moves between them and `enter` edits one. `↑` again focuses the
-   title; `↓` or `esc` goes back.
+3. Press `↑` at the top of a section to reach the header fields: Sprint/Team first, then Status,
+   Priority, and Assignee. `tab`/`←`/`→` move along a line, `↑`/`↓` switch lines, and `enter` edits
+   one. `↑` from the top line focuses the title; `↓` or `esc` goes back.
 4. Or press a field letter to edit it:
    - `s` edits Summary.
    - `t` changes Status.
