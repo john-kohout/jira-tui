@@ -24,8 +24,7 @@ import (
 const defaultMaxResults = 25
 const createMetadataMaxResults = 50
 
-// searchPageSize is the most issues Jira's enhanced search returns per page
-// when it is asked for more than issue IDs.
+// Jira's enhanced search caps a page at 100 issues when fields are requested.
 const searchPageSize = 100
 const restRetryAttempts = 3
 const restRetryBaseDelay = 200 * time.Millisecond

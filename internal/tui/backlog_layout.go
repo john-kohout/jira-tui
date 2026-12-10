@@ -100,9 +100,8 @@ func backlogAssigneeName(issue jira.Issue) string {
 	return name
 }
 
-// backlogSprintFor picks the one sprint a ticket is listed under, the way
-// Jira's backlog does: its active sprint, else its earliest future sprint.
-// Tickets that only carry closed sprints belong to the backlog.
+// Like Jira's backlog: the active sprint, else the earliest future one.
+// Tickets with only closed sprints belong to the backlog.
 func backlogSprintFor(issue jira.Issue) (jira.Sprint, bool) {
 	var best jira.Sprint
 	found := false
@@ -123,7 +122,6 @@ func backlogSprintFor(issue jira.Issue) (jira.Sprint, bool) {
 	return jira.Sprint{}, false
 }
 
-// sprintBefore orders sprints by start date, undated ones last, then by name.
 func sprintBefore(left, right jira.Sprint) bool {
 	switch {
 	case left.StartDate.IsZero() != right.StartDate.IsZero():
@@ -144,10 +142,8 @@ func backlogSprintKey(sprint jira.Sprint) string {
 	return "sprint:" + strings.ToLower(sprint.Name)
 }
 
-// buildBacklogSections groups issues into active sprints, then future sprints,
-// then a trailing Backlog section that is always present. Issues keep the
-// order given by order (indexes into issues; nil means slice order) inside a
-// section; keep decides which of them are visible.
+// order holds indexes into issues (nil means slice order). The Backlog
+// section is always present so an empty one can say so.
 func buildBacklogSections(issues []jira.Issue, order []int, keep func(jira.Issue) bool) []backlogSection {
 	var sprints []backlogSection
 	byKey := make(map[string]int)
@@ -223,10 +219,8 @@ func (m Model) backlogSections() []backlogSection {
 	return buildBacklogSections(m.issues, m.backlogIssueOrder(), m.backlogIssueVisible)
 }
 
-// backlogIssueOrder lists m.issues indexes in the order the search returned
-// them, sorted by the sort mode. m.issues itself nests children under their
-// parent, which would pull an epic's stories together instead of keeping
-// Jira's rank order inside a sprint. Issues the search did not return go last.
+// m.issues nests children under their parent, which would pull an epic's
+// stories together instead of keeping Jira's rank order inside a sprint.
 func (m Model) backlogIssueOrder() []int {
 	ranked := append([]jira.Issue(nil), m.issues...)
 	sort.SliceStable(ranked, func(left, right int) bool {
@@ -551,8 +545,6 @@ func sortedBacklogValues(values map[string]bool) []string {
 	return names
 }
 
-// backlogListRows is how many viewport rows the Backlog layout has after its
-// filter bar and any open filter picker take their lines.
 func (m Model) backlogListRows(layout browserLayout) int {
 	rows := layout.rows - 1
 	if m.backlogPicker.open {

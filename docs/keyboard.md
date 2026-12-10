@@ -46,14 +46,9 @@ active Jira query or saved view.
 
 ### Backlog Layout
 
-The Backlog layout (`L` until the `Layout` chip reads `Backlog`) groups the active view's tickets
-like Jira's board backlog: active sprints first, then planned sprints by start date, then a
-`Backlog` section for tickets with no active or planned sprint. Like Jira's backlog, it lists no
-epics, and a subtask with no sprint of its own sits in its parent's section. Point a saved view at
-the board filter, for example `filter = 12345 AND resolution = Unresolved AND (sprint in
-openSprints() OR sprint in futureSprints() OR sprint is EMPTY)`. Filters are local: they never
-change the JQL or reload. Values within one filter are OR'd; the assignee and label filters are
-AND'd.
+The Backlog layout groups the active view like Jira's board backlog: active sprints, planned
+sprints, then a `Backlog` section. Point a saved view at the board filter, for example
+`filter = 12345 AND resolution = Unresolved`. Filters are local and never change the JQL.
 
 | Key | Action |
 | --- | --- |
@@ -62,8 +57,7 @@ AND'd.
 | `F` | Clear the assignee and label filters |
 | `Z` | Collapse or expand the selected ticket's sprint section |
 
-In the filter picker, `j/k` moves, `space` or `enter` toggles a value, `@`/`#` switch filters, and
-`esc` closes.
+In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 
 ## Ticket Detail
 

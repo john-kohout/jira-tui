@@ -13,21 +13,16 @@ import (
 
 const sprintFieldSchema = "com.pyxis.greenhopper.jira:gh-sprint"
 
-// storyPointFieldNames are the names Jira Cloud gives its estimate fields:
-// company-managed projects have used both over time, so a site can carry
-// both and fill either.
+// A site can carry both estimate fields and fill either one.
 var storyPointFieldNames = []string{"Story point estimate", "Story Points"}
 
-// siteFieldIDs holds the custom field IDs this client reads by meaning
-// rather than by one site's customfield number.
 type siteFieldIDs struct {
 	flagged     string
 	sprint      string
 	storyPoints []string
 }
 
-// loadSiteFieldIDs reads the site's field metadata once per client. A failed
-// lookup is not cached so the next caller retries it.
+// A failed lookup is not cached, so the next caller retries it.
 func (c *Client) loadSiteFieldIDs(ctx context.Context) (siteFieldIDs, error) {
 	c.fieldMu.Lock()
 	defer c.fieldMu.Unlock()
@@ -75,15 +70,13 @@ func parseSiteFieldIDs(fields []jiraFieldResponse) siteFieldIDs {
 	return ids
 }
 
-// planningFields are the custom fields the issue list reads for sprint
-// grouping and estimates.
 type planningFields struct {
 	sprint      string
 	storyPoints []string
 }
 
-// planningFieldIDs is best effort: without field metadata the list still
-// loads, it just has no sprint or estimate data.
+// Best effort: without field metadata the list still loads, without sprint
+// or estimate data.
 func (c *Client) planningFieldIDs(ctx context.Context) planningFields {
 	if c.rest == nil {
 		return planningFields{}

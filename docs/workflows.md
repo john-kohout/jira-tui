@@ -30,10 +30,7 @@ Press `L` to cycle:
 - `Table`: dense table view.
 - `Workbench`: issue list plus focused context panel on wide terminals.
 - `Planning`: sprint-aware planning layout when Agile metadata is useful.
-- `Backlog`: the view grouped by active sprint, planned sprints, and backlog, with local assignee
-  and label filters. Like Jira's backlog, it lists no epics. It loads up to 500 issues, where
-  other layouts load 50, and its header and section counts say "showing first 500" when the view
-  has more. See [keyboard.md](keyboard.md#backlog-layout).
+- `Backlog`: the view grouped by sprint like Jira's board backlog, with local filters.
 
 ## Load Children And Epics
 
