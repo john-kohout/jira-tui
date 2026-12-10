@@ -10,6 +10,7 @@ import (
 
 type sprintChoice struct {
 	Sprint      jira.Sprint
+	Backlog     bool
 	Label       string
 	Description string
 }
@@ -20,18 +21,11 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 		m.detailNotice = "Select an issue before changing sprint."
 		return m, nil
 	}
-	choices := m.sprintChoices()
-	if len(choices) == 0 {
-		if m.planningBoardsLoading || m.planningSprintsLoading {
-			m.detailNotice = "Sprint metadata is still loading."
-			return m, nil
-		}
-		m.detailNotice = "No active or future sprints found. Set Default Board ID in jira config if needed."
-		if next, cmd := m.startPlanningMetadataLoad(); cmd != nil {
-			return next, cmd
-		}
-		return m, nil
+	var cmd tea.Cmd
+	if len(m.sprintsForSprintAction()) == 0 {
+		m, cmd = m.loadPlanningMetadata()
 	}
+	choices := m.sprintChoices()
 	m.linkFocus = false
 	m.hierarchyFocus = false
 	m.actionFocus = false
@@ -45,9 +39,43 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 	m.worklogFocus = false
 	m.summaryFocus = false
 	m.sprintFocus = true
-	m.selectedSprint = clamp(m.selectedSprint, 0, len(choices)-1)
+	m.selectedSprint = m.currentSprintChoiceIndex(choices)
 	m.detailNotice = ""
-	return m, nil
+	return m, cmd
+}
+
+// -1 means no selection: the ticket's sprint is unknown or not listed.
+func (m Model) currentSprintChoiceIndex(choices []sprintChoice) int {
+	current, known := m.selectedIssueSprint()
+	if !known {
+		return -1
+	}
+	for index, choice := range choices {
+		if choice.Backlog && current.ID == 0 {
+			return index
+		}
+		if !choice.Backlog && current.ID > 0 && choice.Sprint.ID == current.ID {
+			return index
+		}
+	}
+	return -1
+}
+
+func (m Model) selectedIssueSprint() (jira.IssueSprint, bool) {
+	selected, ok := m.selectedIssue()
+	if !ok {
+		return jira.IssueSprint{}, false
+	}
+	detail, ok := m.details[selected.Key]
+	if !ok || !detail.SprintKnown {
+		return jira.IssueSprint{}, false
+	}
+	sprint := detail.Sprint
+	if strings.EqualFold(sprint.State, "closed") {
+		// A closed sprint is history: the ticket is in the backlog now.
+		return jira.IssueSprint{}, true
+	}
+	return sprint, true
 }
 
 func (m Model) renderSprintDialog(width int) string {
@@ -57,8 +85,11 @@ func (m Model) renderSprintDialog(width int) string {
 	}
 	bodyWidth := min(max(24, width-12), 68)
 	if m.sprintSubmitting {
-		name := displayValue(m.sprintSubmit.Name, fmt.Sprintf("Sprint %d", m.sprintSubmit.ID))
-		return m.renderDetailDialog(width, "Sprint", selected.Key, m.detailStatusBlock("Adding to "+name+"...", bodyWidth, false), "esc cancel")
+		message := "Moving to backlog..."
+		if !m.sprintSubmitBacklog {
+			message = "Adding to " + displayValue(m.sprintSubmit.Name, fmt.Sprintf("Sprint %d", m.sprintSubmit.ID)) + "..."
+		}
+		return m.renderDetailDialog(width, "Sprint", selected.Key, m.detailStatusBlock(message, bodyWidth, false), "esc cancel")
 	}
 	choices := m.sprintChoices()
 	lines := []string{m.theme.Muted.Render("Choose the sprint for this ticket. Active sprints are listed first.")}
@@ -66,21 +97,28 @@ func (m Model) renderSprintDialog(width int) string {
 		lines = append(lines, m.theme.Muted.Render(fmt.Sprintf("Board: %d", m.defaultBoardID)))
 	}
 	lines = append(lines, "")
-	if len(choices) == 0 {
-		lines = append(lines, m.detailStatusBlock("No active or future sprints loaded.", bodyWidth, false))
-		return m.renderDetailDialog(width, "Sprint", selected.Key, strings.Join(lines, "\n"), "esc cancel")
+	switch {
+	case m.planningBoardsErr != nil || m.planningSprintsErr != nil:
+		err := m.planningBoardsErr
+		if err == nil {
+			err = m.planningSprintsErr
+		}
+		lines = append(lines, m.detailStatusBlock("Sprints failed to load: "+err.Error(), bodyWidth, true))
+	case m.planningBoardsLoading || m.planningSprintsLoading:
+		lines = append(lines, m.theme.Muted.Render("Loading open sprints..."))
+	case len(choices) <= 1:
+		lines = append(lines, m.theme.Muted.Render("No active or future sprints found. Set Default Board ID in jira config if needed."))
 	}
-	cursor := clamp(m.selectedSprint, 0, len(choices)-1)
 	for index, choice := range choices {
 		marker := " "
 		labelStyle := m.theme.Text
-		if index == cursor {
+		if index == m.selectedSprint {
 			marker = ">"
 			labelStyle = m.theme.Selected
 		}
 		lines = append(lines, fmt.Sprintf("%s %-28s %s", labelStyle.Render(marker), labelStyle.Render(truncate(choice.Label, 28)), m.theme.Muted.Render(choice.Description)))
 	}
-	return m.renderDetailDialog(width, "Sprint", selected.Key, strings.Join(lines, "\n"), "j/k select  enter add  esc cancel")
+	return m.renderDetailDialog(width, "Sprint", selected.Key, strings.Join(lines, "\n"), "j/k select  enter move  esc cancel")
 }
 
 func (m *Model) moveSelectedSprint(delta int) {
@@ -98,23 +136,38 @@ func (m Model) submitSelectedSprint() (Model, tea.Cmd) {
 		m.detailNotice = "Select an issue before changing sprint."
 		return m, nil
 	}
-	choices := m.sprintChoices()
-	if len(choices) == 0 {
-		m.detailNotice = "No active or future sprint selected."
+	if m.planningBoardsLoading || m.planningSprintsLoading {
+		m.detailNotice = "Sprints are still loading."
 		return m, nil
 	}
-	choice := choices[clamp(m.selectedSprint, 0, len(choices)-1)]
+	choices := m.sprintChoices()
+	if m.selectedSprint < 0 || m.selectedSprint >= len(choices) {
+		m.detailNotice = "Choose a sprint first."
+		return m, nil
+	}
+	choice := choices[m.selectedSprint]
+	if current, known := m.selectedIssueSprint(); known && choice.Backlog == (current.ID == 0) && (choice.Backlog || choice.Sprint.ID == current.ID) {
+		m.sprintFocus = false
+		m.detailNotice = selected.Key + " is already in " + choice.Label + "."
+		return m, nil
+	}
 	m.nextRequestID++
 	m.activeSprintReqID = m.nextRequestID
 	m.sprintSubmitting = true
 	m.sprintSubmitKey = selected.Key
 	m.sprintSubmit = choice.Sprint
-	m.detailNotice = "Adding " + selected.Key + " to " + displayValue(choice.Sprint.Name, "selected sprint") + "."
-	return m, m.submitMoveIssuesToSprint(m.activeSprintReqID, choice.Sprint, []string{selected.Key})
+	m.sprintSubmitBacklog = choice.Backlog
+	if choice.Backlog {
+		m.detailNotice = "Moving " + selected.Key + " to the backlog."
+	} else {
+		m.detailNotice = "Adding " + selected.Key + " to " + displayValue(choice.Sprint.Name, "selected sprint") + "."
+	}
+	return m, m.submitMoveIssuesToSprint(m.activeSprintReqID, choice.Sprint, choice.Backlog, []string{selected.Key})
 }
 
 func (m Model) sprintChoices() []sprintChoice {
 	sprints := m.sprintsForSprintAction()
+	current, known := m.selectedIssueSprint()
 	active := make([]sprintChoice, 0, len(sprints))
 	future := make([]sprintChoice, 0, len(sprints))
 	for _, sprint := range sprints {
@@ -124,6 +177,9 @@ func (m Model) sprintChoices() []sprintChoice {
 			Label:       displayValue(sprint.Name, fmt.Sprintf("Sprint %d", sprint.ID)),
 			Description: displayValue(state, "unknown"),
 		}
+		if known && current.ID > 0 && sprint.ID == current.ID {
+			choice.Description += " · current"
+		}
 		switch state {
 		case "active":
 			active = append(active, choice)
@@ -131,7 +187,11 @@ func (m Model) sprintChoices() []sprintChoice {
 			future = append(future, choice)
 		}
 	}
-	return append(active, future...)
+	backlog := sprintChoice{Backlog: true, Label: "Backlog", Description: "remove from sprint"}
+	if known && current.ID == 0 {
+		backlog.Description += " · current"
+	}
+	return append(append(active, future...), backlog)
 }
 
 func (m Model) sprintsForSprintAction() []jira.Sprint {

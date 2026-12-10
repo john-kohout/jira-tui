@@ -588,6 +588,7 @@ type remainingState struct {
 	sprintSubmitting                  bool
 	sprintSubmitKey                   string
 	sprintSubmit                      jira.Sprint
+	sprintSubmitBacklog               bool
 	defaultBoardID                    int
 	defaultTeamFieldID                string
 	defaultTeamID                     string

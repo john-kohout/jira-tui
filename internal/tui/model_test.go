@@ -1004,6 +1004,7 @@ type fakeIssueSearcher struct {
 	updateTimeTrackingKey     string
 	updateTimeTrackingRequest jira.UpdateTimeTrackingRequest
 	moveSprintID              int
+	moveBacklogKeys           []string
 	moveIssueKeys             []string
 	updateSummaryKey          string
 	updateSummaryValue        string
@@ -1337,6 +1338,14 @@ func (f *fakeIssueSearcher) GetBoardSprints(_ context.Context, boardID int, stat
 	f.sprintStartAt = startAt
 	f.sprintMaxResults = maxResults
 	return f.sprintPage, nil
+}
+
+func (f *fakeIssueSearcher) MoveIssuesToBacklog(_ context.Context, issueKeys []string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.moveBacklogKeys = append([]string{}, issueKeys...)
+	return nil
 }
 
 func (f *fakeIssueSearcher) MoveIssuesToSprint(_ context.Context, sprintID int, issueKeys []string) error {

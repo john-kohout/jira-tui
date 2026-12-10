@@ -112,9 +112,9 @@ func (m Model) submitPlanningSprints(requestID int, boardID int) tea.Cmd {
 	}
 }
 
-func (m Model) submitMoveIssuesToSprint(requestID int, sprint jira.Sprint, issueKeys []string) tea.Cmd {
+func (m Model) submitMoveIssuesToSprint(requestID int, sprint jira.Sprint, backlog bool, issueKeys []string) tea.Cmd {
 	return func() tea.Msg {
-		if sprint.ID <= 0 || len(issueKeys) == 0 {
+		if (!backlog && sprint.ID <= 0) || len(issueKeys) == 0 {
 			return workerResultMsg{
 				result: worker.Result{
 					ID:   requestID,
@@ -130,6 +130,7 @@ func (m Model) submitMoveIssuesToSprint(requestID int, sprint jira.Sprint, issue
 			Priority: worker.PriorityWrite,
 			MoveIssuesToSprint: &worker.MoveIssuesToSprintRequest{
 				Sprint:    sprint,
+				Backlog:   backlog,
 				IssueKeys: append([]string{}, issueKeys...),
 			},
 		})

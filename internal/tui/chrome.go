@@ -307,6 +307,10 @@ func (m Model) detailFooterBindings() []keyBinding {
 			label = "priority"
 		case "assignee":
 			label = "assignee"
+		case "sprint":
+			label = "sprint"
+		case "team":
+			label = "team"
 		case "summary":
 			label = "summary"
 		}

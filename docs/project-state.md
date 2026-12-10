@@ -500,7 +500,11 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
   avoids duplicate Jira reads, while stale cached detail remains visible and refreshes in the
   background.
 - Issue detail includes description text, reporter, creator, labels, components, fix versions,
-  created date, and updated date when Jira returns those fields.
+  created date, and updated date when Jira returns those fields. The header also shows the
+  ticket's sprint (found from Jira field metadata) and, when `queries.default_team_field_id` is
+  set, its team. Both are editable header fields: Sprint moves the ticket to an active or future
+  sprint or to the backlog through Jira Agile APIs, and Team edits the configured team field
+  through Jira edit metadata.
 - Focused ticket detail loads the latest Jira comments for the selected issue through the worker
   pool and renders them with the same ADF-aware terminal formatting as descriptions.
 - Focused ticket detail can add a Jira comment from the Comments section by pressing `enter`, or

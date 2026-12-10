@@ -4,6 +4,15 @@ All notable changes to this project should be recorded here.
 
 ## Unreleased
 
+- Added Sprint and Team to the ticket detail header. Sprint shows the ticket's active or future
+  sprint, else its latest closed sprint marked `(closed)`, else `None`; the Sprint field is found
+  from Jira field metadata. Team shows the `queries.default_team_field_id` value and is hidden when
+  that field is not configured. Single-select team fields now show their option value.
+- Sprint and Team are editable from the ticket header like Status, Priority, and Assignee: focus
+  the field and press `enter`. The sprint picker lists the board's active and future sprints plus
+  Backlog (remove from sprint), starts on the ticket's current sprint (or on no row when that
+  sprint is unknown or not listed), and loads sprints from any view. Team edits the configured team
+  field with its Jira options.
 - Added a Standup screen (`S`, `jira standup`) with a swimlane per person for the team's active sprint.
 - The Standup screen shows backlog tickets by default: tickets not in an active sprint that are in
   progress now or changed status inside the standup window. `b` hides them for the session.

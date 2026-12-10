@@ -2169,6 +2169,7 @@ type fakeIssueSearcher struct {
 	sprintStartAt             int
 	sprintMaxResults          int
 	moveSprintID              int
+	moveBacklogKeys           []string
 	moveIssueKeys             []string
 	moveSprintErr             error
 	updateSummaryKey          string
@@ -2467,6 +2468,17 @@ func (f *fakeIssueSearcher) GetBoardSprints(_ context.Context, boardID int, stat
 	f.sprintStartAt = startAt
 	f.sprintMaxResults = maxResults
 	return f.sprintPage, nil
+}
+
+func (f *fakeIssueSearcher) MoveIssuesToBacklog(_ context.Context, issueKeys []string) error {
+	if f.moveSprintErr != nil {
+		return f.moveSprintErr
+	}
+	if f.err != nil {
+		return f.err
+	}
+	f.moveBacklogKeys = append([]string{}, issueKeys...)
+	return nil
 }
 
 func (f *fakeIssueSearcher) MoveIssuesToSprint(_ context.Context, sprintID int, issueKeys []string) error {
@@ -2920,6 +2932,10 @@ func (b *blockingIssueSearcher) GetBoardSprints(ctx context.Context, _ int, _ []
 	}
 }
 
+func (b *blockingIssueSearcher) MoveIssuesToBacklog(ctx context.Context, keys []string) error {
+	return b.MoveIssuesToSprint(ctx, 0, keys)
+}
+
 func (b *blockingIssueSearcher) MoveIssuesToSprint(ctx context.Context, _ int, _ []string) error {
 	if b.started != nil {
 		close(b.started)
@@ -3111,5 +3127,31 @@ func TestPoolMoveIssuesToSprintSuccess(t *testing.T) {
 	}
 	if result.MoveIssuesToSprint == nil || result.MoveIssuesToSprint.Sprint.Name != "Platform Sprint 24" || !reflect.DeepEqual(result.MoveIssuesToSprint.IssueKeys, []string{"ABC-1"}) {
 		t.Fatalf("MoveIssuesToSprint = %#v", result.MoveIssuesToSprint)
+	}
+}
+
+func TestPoolMoveIssuesToBacklogSuccess(t *testing.T) {
+	searcher := &fakeIssueSearcher{}
+	pool := NewPool(searcher, WithWorkerCount(1), WithQueueSize(1))
+	defer pool.Stop()
+
+	err := pool.Submit(Request{
+		ID:                 42,
+		Kind:               KindMoveIssuesToSprint,
+		MoveIssuesToSprint: &MoveIssuesToSprintRequest{Backlog: true, IssueKeys: []string{"ABC-1"}},
+	})
+	if err != nil {
+		t.Fatalf("Submit() error = %v", err)
+	}
+
+	result := readResult(t, pool)
+	if result.Err != nil {
+		t.Fatalf("Err = %v", result.Err)
+	}
+	if searcher.moveSprintID != 0 || !reflect.DeepEqual(searcher.moveBacklogKeys, []string{"ABC-1"}) {
+		t.Fatalf("backlog move = sprint %d keys %#v, want only a backlog move", searcher.moveSprintID, searcher.moveBacklogKeys)
+	}
+	if result.MoveIssuesToSprint == nil || !result.MoveIssuesToSprint.Backlog {
+		t.Fatalf("MoveIssuesToSprint = %#v, want a backlog result", result.MoveIssuesToSprint)
 	}
 }

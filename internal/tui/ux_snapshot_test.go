@@ -92,6 +92,13 @@ func uxSnapshotBaseModel(t *testing.T) Model {
 func uxSnapshotDetailModel(t *testing.T) Model {
 	t.Helper()
 	model := uxSnapshotBaseModel(t)
+	model.defaultTeamFieldID = "customfield_10104"
+	detail := model.details["ABC-1"]
+	detail.Sprint = jira.IssueSprint{ID: 42, Name: "Platform Sprint 24", State: "active"}
+	detail.SprintKnown = true
+	detail.TeamID = "10500"
+	detail.TeamName = "Platform"
+	model.details["ABC-1"] = detail
 	model.mode = modeDetail
 	model.jumpDetailSection("Workbench")
 	return model

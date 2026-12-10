@@ -97,6 +97,7 @@ type JiraClient interface {
 	GetBoards(ctx context.Context, projectKey string, startAt, maxResults int) (jira.BoardPage, error)
 	GetBoardSprints(ctx context.Context, boardID int, states []string, startAt, maxResults int) (jira.SprintPage, error)
 	MoveIssuesToSprint(ctx context.Context, sprintID int, issueKeys []string) error
+	MoveIssuesToBacklog(ctx context.Context, issueKeys []string) error
 	SearchBoardIssues(ctx context.Context, boardID int, jql string, maxResults int) ([]jira.Issue, error)
 	GetIssueLinkTypes(ctx context.Context) ([]jira.IssueLinkType, error)
 	CreateIssueLink(ctx context.Context, request jira.CreateIssueLinkRequest) error
@@ -272,6 +273,7 @@ type GetStandupRequest struct {
 
 type MoveIssuesToSprintRequest struct {
 	Sprint    jira.Sprint
+	Backlog   bool
 	IssueKeys []string
 }
 
@@ -519,6 +521,7 @@ type GetStandupResult struct {
 
 type MoveIssuesToSprintResult struct {
 	Sprint    jira.Sprint
+	Backlog   bool
 	IssueKeys []string
 	SyncedAt  time.Time
 }
@@ -1383,7 +1386,8 @@ func (p *Pool) handleGetStandup(request Request) Result {
 }
 
 func (p *Pool) handleMoveIssuesToSprint(request Request) Result {
-	if request.MoveIssuesToSprint == nil || request.MoveIssuesToSprint.Sprint.ID <= 0 || len(request.MoveIssuesToSprint.IssueKeys) == 0 {
+	move := request.MoveIssuesToSprint
+	if move == nil || (!move.Backlog && move.Sprint.ID <= 0) || len(move.IssueKeys) == 0 {
 		return Result{ID: request.ID, Kind: request.Kind, Err: ErrInvalidRequest}
 	}
 
@@ -1394,8 +1398,13 @@ func (p *Pool) handleMoveIssuesToSprint(request Request) Result {
 		defer cancel()
 	}
 
-	issueKeys := append([]string{}, request.MoveIssuesToSprint.IssueKeys...)
-	err := p.client.MoveIssuesToSprint(ctx, request.MoveIssuesToSprint.Sprint.ID, issueKeys)
+	issueKeys := append([]string{}, move.IssueKeys...)
+	var err error
+	if move.Backlog {
+		err = p.client.MoveIssuesToBacklog(ctx, issueKeys)
+	} else {
+		err = p.client.MoveIssuesToSprint(ctx, move.Sprint.ID, issueKeys)
+	}
 	if err != nil {
 		return Result{ID: request.ID, Kind: request.Kind, Err: err}
 	}
@@ -1404,7 +1413,8 @@ func (p *Pool) handleMoveIssuesToSprint(request Request) Result {
 		ID:   request.ID,
 		Kind: request.Kind,
 		MoveIssuesToSprint: &MoveIssuesToSprintResult{
-			Sprint:    request.MoveIssuesToSprint.Sprint,
+			Sprint:    move.Sprint,
+			Backlog:   move.Backlog,
 			IssueKeys: issueKeys,
 			SyncedAt:  time.Now(),
 		},
