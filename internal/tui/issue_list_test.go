@@ -1139,7 +1139,7 @@ func TestSearchResultPublishesTicketEventsForNewAndUpdatedIssues(t *testing.T) {
 func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *testing.T) {
 	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.Local)
 	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	received, err := stream.Subscribe(ctx)

@@ -739,13 +739,13 @@ func TestStoreKeepsActiveViewCapAndUpgradesOlderDatabases(t *testing.T) {
 INSERT INTO active_views VALUES ('ns', 'old', '[]', 1, 2, 3);`); err != nil {
 		t.Fatalf("create old schema: %v", err)
 	}
-	old.Close()
+	_ = old.Close()
 
 	store, err := Open(path)
 	if err != nil {
 		t.Fatalf("Open() on an older database error = %v", err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	if got, ok, err := store.GetActiveView(ctx, "ns", "old"); err != nil || !ok || got.CappedAt != 0 {
 		t.Fatalf("old record = %#v, %v, %v; want it readable with no cap", got, ok, err)
 	}

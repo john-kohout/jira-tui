@@ -3147,7 +3147,7 @@ func (f *pagedSearchService) SearchJQL(_ context.Context, _ string, _, _ []strin
 	f.requests = append(f.requests, pagedSearchRequest{maxResults: maxResults, token: nextPageToken})
 	start := 0
 	if nextPageToken != "" {
-		fmt.Sscanf(nextPageToken, "page-%d", &start)
+		_, _ = fmt.Sscanf(nextPageToken, "page-%d", &start)
 	}
 	end := min(f.total, start+min(maxResults, 100))
 	response := &model.IssueSearchJQLScheme{}

@@ -327,9 +327,10 @@ project = ABC AND assignee = currentUser() AND resolution = Unresolved ORDER BY 
 - Bounds Jira calls with a configurable request timeout.
 - Displays issues in a styled Bubble Tea alternate-screen TUI with compact control chips for saved
   view, local All/Active filter, layout, sort, issue count, freshness, and sprint metadata. The
-  default layout is `Lanes`; `L` cycles local presentation through `Table`, `Workbench`, and `Lanes`
-  without changing Jira queries, saved views, caches, or loaded
-  issues. `enter` opens the focused detail view.
+  default layout is `Lanes`; `L` cycles local presentation through `Planning`, `Backlog`, `Table`,
+  `Workbench`, and back to `Lanes` without changing Jira queries or saved views. Entering `Backlog`
+  reloads the view with a 500-issue search limit (see [keyboard.md](keyboard.md#backlog-layout)).
+  `enter` opens the focused detail view.
 - In the issue table and focused ticket detail, `n` opens the first create-ticket flow. The modal
   loads Jira issue types for the active project, loads create fields for the selected issue type,
   renders Summary and Description editors plus supported metadata-backed fields, and submits
