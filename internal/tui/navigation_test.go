@@ -32,7 +32,7 @@ func expectNoEventsForTest(t *testing.T, received <-chan events.Event) {
 func TestSwitchingToFreshCachedViewDropsInFlightSearchFromPreviousView(t *testing.T) {
 	now := time.Date(2026, 12, 10, 11, 21, 24, 0, time.UTC)
 	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	received, err := stream.Subscribe(ctx)
