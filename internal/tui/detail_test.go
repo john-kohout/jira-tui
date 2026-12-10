@@ -372,8 +372,8 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 	if footer := next.renderModelFooterHelp(next.browserLayout(next.width)); !strings.Contains(footer, "tab field") || !strings.Contains(footer, "enter edit") || !strings.Contains(footer, "↑ up") || !strings.Contains(footer, "↓ down") || !strings.Contains(footer, "esc sections") {
 		t.Fatalf("field row footer = %q", footer)
 	}
-	if next = press(press(next, up), tea.Key{Code: tea.KeyLeft}); !next.detailFieldFocused("status") {
-		t.Fatalf("up to line 1 then left should focus status, selected=%d", next.selectedDetailField)
+	if next = press(next, up); !next.detailFieldFocused("status") {
+		t.Fatalf("up to the never-visited Status line should focus status, selected=%d", next.selectedDetailField)
 	}
 	for _, want := range []string{"priority", "assignee", "status"} {
 		next = press(next, tab)
@@ -432,15 +432,15 @@ func TestDetailLeftRightMoveWithinFocusedRow(t *testing.T) {
 			}
 
 			fields := press(press(model, up), up)
-			if !fields.detailFieldFocused("priority") {
-				t.Fatalf("up twice should focus priority above sprint, selected=%d", fields.selectedDetailField)
+			if !fields.detailFieldFocused("status") {
+				t.Fatalf("up twice should focus status, selected=%d", fields.selectedDetailField)
 			}
 			fields = press(fields, right)
-			if !fields.detailFieldFocused("assignee") || fields.focusedDetailTargetID() != "overview" {
-				t.Fatalf("right in field row: assignee=%v section=%q", fields.detailFieldFocused("assignee"), fields.focusedDetailTargetID())
+			if !fields.detailFieldFocused("priority") || fields.focusedDetailTargetID() != "overview" {
+				t.Fatalf("right in field row: priority=%v section=%q", fields.detailFieldFocused("priority"), fields.focusedDetailTargetID())
 			}
-			if fields = press(fields, left); !fields.detailFieldFocused("priority") {
-				t.Fatalf("left in field row should return to priority, selected=%d", fields.selectedDetailField)
+			if fields = press(fields, left); !fields.detailFieldFocused("status") {
+				t.Fatalf("left in field row should return to status, selected=%d", fields.selectedDetailField)
 			}
 
 			title := press(fields, up)

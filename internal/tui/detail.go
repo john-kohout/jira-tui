@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -754,12 +755,6 @@ type detailStripPart struct {
 	text  string
 }
 
-type detailFieldCell struct {
-	field string
-	start int
-	end   int
-}
-
 const detailStripSeparatorWidth = 3
 
 func (m Model) renderDetailControlStrip(width int) string {
@@ -826,25 +821,19 @@ func detailStripRowWidth(parts []detailStripPart) int {
 	return total
 }
 
-// detailFieldGrid returns the editable fields of each rendered header line, in
-// on-screen order with their columns; lines without editable fields are omitted.
-func (m Model) detailFieldGrid() [][]detailFieldCell {
-	var grid [][]detailFieldCell
+// detailFieldGrid returns the editable field IDs of each rendered header line,
+// in on-screen order; lines without editable fields are omitted.
+func (m Model) detailFieldGrid() [][]string {
+	var grid [][]string
 	for _, row := range m.detailControlStripRows(m.detailHeaderWidth()) {
-		var cells []detailFieldCell
-		column := 0
-		for i, part := range row {
-			if i > 0 {
-				column += detailStripSeparatorWidth
-			}
-			width := lipgloss.Width(part.text)
+		var fields []string
+		for _, part := range row {
 			if part.field != "" {
-				cells = append(cells, detailFieldCell{field: part.field, start: column, end: column + width})
+				fields = append(fields, part.field)
 			}
-			column += width
 		}
-		if len(cells) > 0 {
-			grid = append(grid, cells)
+		if len(fields) > 0 {
+			grid = append(grid, fields)
 		}
 	}
 	return grid
@@ -3312,18 +3301,28 @@ func (m *Model) selectDetailField(id string) {
 	for index, field := range m.detailFields() {
 		if field == id {
 			m.selectedDetailField = index
+			m.detailLineSelection[detailFieldLine(id)] = id
 			return
 		}
 	}
 }
 
+// detailFieldLine is the header line a field renders on: 0 for
+// Status/Priority/Assignee, 1 for Sprint/Team.
+func detailFieldLine(id string) int {
+	if id == "sprint" || id == "team" {
+		return 1
+	}
+	return 0
+}
+
 // detailFieldPosition locates the selected field in the grid, falling back to
 // the first field (ok false) when the selection is not on screen.
-func (m Model) detailFieldPosition(grid [][]detailFieldCell) (row, col int, ok bool) {
+func (m Model) detailFieldPosition(grid [][]string) (row, col int, ok bool) {
 	id := m.selectedDetailFieldID()
-	for row, cells := range grid {
-		for col, cell := range cells {
-			if cell.field == id {
+	for row, fields := range grid {
+		for col, field := range fields {
+			if field == id {
 				return row, col, true
 			}
 		}
@@ -3331,9 +3330,19 @@ func (m Model) detailFieldPosition(grid [][]detailFieldCell) (row, col int, ok b
 	return 0, 0, false
 }
 
-// focusDetailFields enters the field row on its bottom line from below or its
-// top line from above, picking the field nearest the previous selection's
-// column. It reports false and leaves focus alone when no field is on screen.
+// enterDetailFieldRow selects the field last chosen on that header line, or the
+// line's first field when it was never visited or is no longer on screen.
+func (m *Model) enterDetailFieldRow(fields []string) {
+	remembered := m.detailLineSelection[detailFieldLine(fields[0])]
+	if slices.Contains(fields, remembered) {
+		m.selectDetailField(remembered)
+		return
+	}
+	m.selectDetailField(fields[0])
+}
+
+// focusDetailFields enters the bottom header line from below or the top one
+// from above. It reports false and leaves focus alone when no field is on screen.
 func (m *Model) focusDetailFields(fromBelow bool) bool {
 	m.fieldsFocus = true
 	grid := m.detailFieldGrid()
@@ -3341,26 +3350,12 @@ func (m *Model) focusDetailFields(fromBelow bool) bool {
 		m.fieldsFocus = false
 		return false
 	}
-	center := 0
-	if row, col, ok := m.detailFieldPosition(grid); ok {
-		center = grid[row][col].start + grid[row][col].end
-	}
 	target := 0
 	if fromBelow {
 		target = len(grid) - 1
 	}
-	m.selectDetailField(nearestDetailFieldCell(grid[target], center).field)
+	m.enterDetailFieldRow(grid[target])
 	return true
-}
-
-func nearestDetailFieldCell(cells []detailFieldCell, center int) detailFieldCell {
-	best := cells[0]
-	for _, cell := range cells[1:] {
-		if abs(cell.start+cell.end-center) < abs(best.start+best.end-center) {
-			best = cell
-		}
-	}
-	return best
 }
 
 func (m *Model) moveDetailField(delta int) {
@@ -3369,32 +3364,24 @@ func (m *Model) moveDetailField(delta int) {
 		return
 	}
 	row, col, _ := m.detailFieldPosition(grid)
-	cells := grid[row]
-	m.selectDetailField(cells[(col+delta+len(cells))%len(cells)].field)
+	fields := grid[row]
+	m.selectDetailField(fields[(col+delta+len(fields))%len(fields)])
 }
 
-// moveDetailFieldLine moves to the nearest field by column on the header line
-// above or below, and reports false when there is no such line.
+// moveDetailFieldLine enters the header line above or below, and reports false
+// when there is no such line.
 func (m *Model) moveDetailFieldLine(delta int) bool {
 	grid := m.detailFieldGrid()
 	if len(grid) == 0 {
 		return false
 	}
-	row, col, _ := m.detailFieldPosition(grid)
+	row, _, _ := m.detailFieldPosition(grid)
 	target := row + delta
 	if target < 0 || target >= len(grid) {
 		return false
 	}
-	from := grid[row][col]
-	m.selectDetailField(nearestDetailFieldCell(grid[target], from.start+from.end).field)
+	m.enterDetailFieldRow(grid[target])
 	return true
-}
-
-func abs(value int) int {
-	if value < 0 {
-		return -value
-	}
-	return value
 }
 
 func (m Model) detailFieldFocused(id string) bool {
@@ -3407,7 +3394,7 @@ func (m Model) editFocusedDetailField() (Model, tea.Cmd) {
 		return m, nil
 	}
 	row, col, _ := m.detailFieldPosition(grid)
-	m.selectDetailField(grid[row][col].field)
+	m.selectDetailField(grid[row][col])
 	switch m.selectedDetailFieldID() {
 	case "priority":
 		return m.startPriorityEditor()

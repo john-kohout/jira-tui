@@ -250,6 +250,7 @@ type createState struct {
 	summaryFocus                 bool
 	fieldsFocus                  bool
 	selectedDetailField          int
+	detailLineSelection          [2]string
 	summaryEditing               bool
 	summaryDraft                 string
 	summaryDirty                 bool
