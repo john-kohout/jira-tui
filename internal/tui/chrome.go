@@ -446,6 +446,8 @@ func (m Model) issueLayoutContextLabel() string {
 		return "Issue Table"
 	case issueLayoutPlanning:
 		return "Issue Planning"
+	case issueLayoutBacklog:
+		return "Issue Backlog"
 	default:
 		return "Issue Lanes"
 	}

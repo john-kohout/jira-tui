@@ -2481,7 +2481,7 @@ func TestDetailActionsMenuStartsLabelsEditor(t *testing.T) {
 	model.height = 30
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{
-		"ABC-1": {Issue: model.issues[0], Labels: []string{"platform", "backend"}},
+		"ABC-1": {Issue: issueWithLabels(model.issues[0], []string{"platform", "backend"})},
 	}
 	model.actionFocus = true
 	model.selectedAction = detailActionIndexForTest(t, model.detailActions(), "labels")
@@ -4372,7 +4372,7 @@ func TestLabelsEditorSubmitsWorkerBackedUpdate(t *testing.T) {
 	model.mode = modeDetail
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{
-		"ABC-1": {Issue: model.issues[0], Labels: []string{"backend"}},
+		"ABC-1": {Issue: issueWithLabels(model.issues[0], []string{"backend"})},
 	}
 	model.labelsFocus = true
 	model.labelsEditing = true
@@ -4407,7 +4407,7 @@ func TestLabelsEditorUnchangedDoesNotSubmit(t *testing.T) {
 	model.mode = modeDetail
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{
-		"ABC-1": {Issue: model.issues[0], Labels: []string{"backend", "platform"}},
+		"ABC-1": {Issue: issueWithLabels(model.issues[0], []string{"backend", "platform"})},
 	}
 	model.labelsFocus = true
 	model.labelsEditing = true
@@ -4435,7 +4435,7 @@ func TestLabelsUpdateSuccessUpdatesIssueDetailLabels(t *testing.T) {
 	model.mode = modeDetail
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Story", Status: "To Do"}}
 	model.details = map[string]jira.IssueDetail{
-		"ABC-1": {Issue: model.issues[0], Labels: []string{"backend"}},
+		"ABC-1": {Issue: issueWithLabels(model.issues[0], []string{"backend"})},
 	}
 	model.activeLabelsReqID = 71
 	model.labelsSubmitting = true
@@ -4697,4 +4697,9 @@ func TestSprintActionSubmitsSelectedSprintMove(t *testing.T) {
 	if !next.sprintSubmitting || next.sprintSubmitKey != "ABC-1" || next.sprintSubmit.ID != 300 {
 		t.Fatalf("sprint submit state submitting=%v key=%q sprint=%#v", next.sprintSubmitting, next.sprintSubmitKey, next.sprintSubmit)
 	}
+}
+
+func issueWithLabels(issue jira.Issue, labels []string) jira.Issue {
+	issue.Labels = labels
+	return issue
 }

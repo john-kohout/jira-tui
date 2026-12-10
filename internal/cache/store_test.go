@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -716,5 +717,45 @@ func TestDefaultPathUsesAppCacheFile(t *testing.T) {
 	}
 	if filepath.Base(path) != "cache.sqlite" || filepath.Base(filepath.Dir(path)) != "jira-tui" {
 		t.Fatalf("DefaultPath() = %q", path)
+	}
+}
+
+func TestStoreKeepsActiveViewCapAndUpgradesOlderDatabases(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "cache.sqlite")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	if _, err := old.ExecContext(ctx, `CREATE TABLE active_views (
+	namespace TEXT NOT NULL,
+	cache_key TEXT NOT NULL,
+	issues_json TEXT NOT NULL,
+	synced_at_unix_nano INTEGER NOT NULL,
+	fresh_till_unix_nano INTEGER NOT NULL,
+	updated_at_unix_nano INTEGER NOT NULL,
+	PRIMARY KEY(namespace, cache_key)
+);
+INSERT INTO active_views VALUES ('ns', 'old', '[]', 1, 2, 3);`); err != nil {
+		t.Fatalf("create old schema: %v", err)
+	}
+	_ = old.Close()
+
+	store, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open() on an older database error = %v", err)
+	}
+	defer func() { _ = store.Close() }()
+	if got, ok, err := store.GetActiveView(ctx, "ns", "old"); err != nil || !ok || got.CappedAt != 0 {
+		t.Fatalf("old record = %#v, %v, %v; want it readable with no cap", got, ok, err)
+	}
+
+	record := ActiveViewRecord{Namespace: "ns", CacheKey: "capped", SyncedAt: time.Unix(10, 0), FreshTill: time.Unix(20, 0), CappedAt: 500}
+	if err := store.PutActiveView(ctx, record); err != nil {
+		t.Fatalf("PutActiveView() error = %v", err)
+	}
+	got, ok, err := store.GetActiveView(ctx, "ns", "capped")
+	if err != nil || !ok || got.CappedAt != 500 {
+		t.Fatalf("capped record = %#v, %v, %v", got, ok, err)
 	}
 }

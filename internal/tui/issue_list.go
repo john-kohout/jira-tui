@@ -98,6 +98,9 @@ func (m Model) renderIssueWorkspace(layout browserLayout) string {
 	if m.issueLayout == issueLayoutPlanning {
 		return m.renderPlanningWorkspace(layout)
 	}
+	if m.issueLayout == issueLayoutBacklog {
+		return m.renderIssueBacklog(layout)
+	}
 	return m.renderIssueList(layout)
 }
 
@@ -400,9 +403,14 @@ func (m *Model) cycleIssueLayoutMode() {
 		m.issueLayout = issueLayoutLanes
 	case issueLayoutLanes:
 		m.issueLayout = issueLayoutPlanning
+	case issueLayoutPlanning:
+		m.issueLayout = issueLayoutBacklog
 	default:
 		m.issueLayout = issueLayoutTable
 	}
+	m.backlogPicker = backlogPickerState{}
+	m.repairStatusFilterSelection()
+	m.ensureSelectionVisible(m.currentLayoutRows())
 	m.detailNotice = "Layout: " + m.issueLayoutModeLabel() + "."
 	detail := fmt.Sprintf(
 		"layout=%s view=%s include_children=%t issues=%d",
@@ -422,6 +430,8 @@ func (m Model) issueLayoutModeLabel() string {
 		return "Lanes"
 	case issueLayoutPlanning:
 		return "Planning"
+	case issueLayoutBacklog:
+		return "Backlog"
 	default:
 		return "Table"
 	}
@@ -669,6 +679,9 @@ func issueRenderRows(lines []issueRenderLine) []string {
 func (m Model) currentIssueRenderLines(layout browserLayout) []issueRenderLine {
 	if m.issueLayout == issueLayoutLanes {
 		return m.issueLaneRenderLines(layout)
+	}
+	if m.issueLayout == issueLayoutBacklog {
+		return m.backlogRenderLines(layout)
 	}
 	return m.issueRenderLines(layout)
 }

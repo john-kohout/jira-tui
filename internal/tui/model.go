@@ -25,6 +25,7 @@ import (
 
 const (
 	maxIssues                          = 50
+	backlogMaxIssues                   = 500
 	maxComments                        = 10
 	userSearchCacheTTL                 = 2 * time.Minute
 	issueDetailCacheTTL                = 45 * time.Second
@@ -74,6 +75,11 @@ type listState struct {
 	issueLayout        issueLayoutMode
 	selected           int
 	offset             int
+	backlogFilters     backlogFilters
+	issuesCappedAt     int
+	issueRank          map[string]int
+	backlogCollapsed   map[string]bool
+	backlogPicker      backlogPickerState
 }
 
 type queryState struct {
@@ -665,6 +671,7 @@ const (
 	issueLayoutWorkbench
 	issueLayoutLanes
 	issueLayoutPlanning
+	issueLayoutBacklog
 )
 
 const (
@@ -1116,6 +1123,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.toilOpen {
 			return m.updateToilTicket(msg)
+		}
+		if m.mode == modeTable && m.backlogPicker.open {
+			return m.updateBacklogFilterPicker(msg)
 		}
 		if m.claudePlanOpen && msg.String() == "esc" {
 			if m.claudePlanLoading {
@@ -1692,9 +1702,48 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.toggleStatusFilter()
 				return m, nil
 			}
+		case "@":
+			if m.mode == modeTable {
+				return m.openBacklogFilterPicker(backlogFilterAssignee)
+			}
+		case "#":
+			if m.mode == modeTable {
+				return m.openBacklogFilterPicker(backlogFilterLabel)
+			}
+		case "F":
+			if m.mode == modeTable {
+				if m.requireBacklogLayout() {
+					m.clearBacklogFilters()
+				}
+				return m, nil
+			}
+		case "Z":
+			if m.mode == modeTable {
+				if m.requireBacklogLayout() {
+					m.toggleSelectedBacklogSection()
+					return m.startSelectedIssuePrefetch()
+				}
+				return m, nil
+			}
 		case "L":
 			if m.mode == modeTable {
+				previousLimit := m.activeIssueSearchLimit()
+				searchInFlight := m.loading || m.refreshing
 				m.cycleIssueLayoutMode()
+				if m.activeIssueSearchLimit() != previousLimit {
+					if searchInFlight {
+						// A search sent under the old limit would otherwise land
+						// in this layout and be cached under its key.
+						m.nextRequestID++
+						m.activeRequestID = m.nextRequestID
+						m.loading = false
+						m.refreshing = false
+					}
+					if searchInFlight || m.issueLayout == issueLayoutBacklog {
+						return m.startRefreshWithCache(true, worker.PriorityForeground)
+					}
+					return m, nil
+				}
 				if m.issueLayout == issueLayoutWorkbench {
 					return m.startSelectedIssuePrefetch()
 				}

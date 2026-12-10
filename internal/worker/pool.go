@@ -412,6 +412,10 @@ type Result struct {
 type SearchIssuesResult struct {
 	Issues   []jira.Issue
 	SyncedAt time.Time
+	// CappedAt is the MaxResults the search stopped at, or 0 when the JQL
+	// returned fewer issues. Issues can hold more than this because parents
+	// and children are added after the search.
+	CappedAt int
 }
 
 type GetCurrentUserResult struct {
@@ -2165,6 +2169,10 @@ func (p *Pool) handleSearchIssues(request Request) Result {
 	if err != nil {
 		return Result{ID: request.ID, Kind: request.Kind, Err: err}
 	}
+	cappedAt := 0
+	if request.SearchIssues.MaxResults > 0 && len(issues) >= request.SearchIssues.MaxResults {
+		cappedAt = request.SearchIssues.MaxResults
+	}
 	issues = p.withMissingParents(ctx, issues)
 	issues = withKnownSubtasks(issues)
 	if request.SearchIssues.IncludeChildren {
@@ -2177,6 +2185,7 @@ func (p *Pool) handleSearchIssues(request Request) Result {
 		SearchIssues: &SearchIssuesResult{
 			Issues:   issues,
 			SyncedAt: time.Now(),
+			CappedAt: cappedAt,
 		},
 	}
 }

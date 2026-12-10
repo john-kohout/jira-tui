@@ -75,7 +75,7 @@ func TestSearchIssues(t *testing.T) {
 	if search.maxResults != 10 {
 		t.Fatalf("maxResults = %d", search.maxResults)
 	}
-	wantFields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks"}
+	wantFields := []string{"summary", "status", "assignee", "priority", "issuetype", "parent", "subtasks", "labels"}
 	if !equalStrings(search.fields, wantFields) {
 		t.Fatalf("fields = %#v", search.fields)
 	}
@@ -2832,6 +2832,7 @@ type fakeSearchService struct {
 	maxResults int
 	token      string
 	response   *model.IssueSearchJQLScheme
+	raw        *model.ResponseScheme
 	err        error
 }
 
@@ -2841,7 +2842,7 @@ func (f *fakeSearchService) SearchJQL(_ context.Context, jql string, fields, exp
 	f.expands = expands
 	f.maxResults = maxResults
 	f.token = nextPageToken
-	return f.response, nil, f.err
+	return f.response, f.raw, f.err
 }
 
 type fakeAgileBoardService struct {
@@ -3130,4 +3131,65 @@ func equalStrings(left, right []string) bool {
 		}
 	}
 	return true
+}
+
+type pagedSearchService struct {
+	total    int
+	requests []pagedSearchRequest
+}
+
+type pagedSearchRequest struct {
+	maxResults int
+	token      string
+}
+
+func (f *pagedSearchService) SearchJQL(_ context.Context, _ string, _, _ []string, maxResults int, nextPageToken string) (*model.IssueSearchJQLScheme, *model.ResponseScheme, error) {
+	f.requests = append(f.requests, pagedSearchRequest{maxResults: maxResults, token: nextPageToken})
+	start := 0
+	if nextPageToken != "" {
+		_, _ = fmt.Sscanf(nextPageToken, "page-%d", &start)
+	}
+	end := min(f.total, start+min(maxResults, 100))
+	response := &model.IssueSearchJQLScheme{}
+	for index := start; index < end; index++ {
+		response.Issues = append(response.Issues, &model.IssueScheme{Key: fmt.Sprintf("ABC-%d", index+1)})
+	}
+	if end < f.total {
+		response.NextPageToken = fmt.Sprintf("page-%d", end)
+	}
+	return response, nil, nil
+}
+
+func TestSearchIssuesFollowsNextPageTokenUntilLastPage(t *testing.T) {
+	search := &pagedSearchService{total: 230}
+	client := &Client{baseURL: "https://example.atlassian.net", search: search}
+
+	issues, err := client.SearchIssues(context.Background(), "filter = 1", 500)
+	if err != nil {
+		t.Fatalf("SearchIssues() error = %v", err)
+	}
+	if len(issues) != 230 || issues[0].Key != "ABC-1" || issues[229].Key != "ABC-230" {
+		t.Fatalf("issues = %d (first %q), want all 230 in order", len(issues), issues[0].Key)
+	}
+	want := []pagedSearchRequest{{100, ""}, {100, "page-100"}, {100, "page-200"}}
+	if !reflect.DeepEqual(search.requests, want) {
+		t.Fatalf("requests = %#v, want %#v", search.requests, want)
+	}
+}
+
+func TestSearchIssuesStopsPagingAtMaxResults(t *testing.T) {
+	search := &pagedSearchService{total: 230}
+	client := &Client{baseURL: "https://example.atlassian.net", search: search}
+
+	issues, err := client.SearchIssues(context.Background(), "filter = 1", 150)
+	if err != nil {
+		t.Fatalf("SearchIssues() error = %v", err)
+	}
+	if len(issues) != 150 || issues[149].Key != "ABC-150" {
+		t.Fatalf("issues = %d, want the first 150", len(issues))
+	}
+	want := []pagedSearchRequest{{100, ""}, {50, "page-100"}}
+	if !reflect.DeepEqual(search.requests, want) {
+		t.Fatalf("requests = %#v, want %#v", search.requests, want)
+	}
 }

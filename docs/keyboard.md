@@ -44,6 +44,22 @@ with the focused key, status, priority, owner, and next `enter open` action.
 The `Status All/Active` chip is local to the loaded list; the header `Filter` line summarizes the
 active Jira query or saved view.
 
+### Backlog Layout
+
+The Backlog layout groups the active view like Jira's board backlog: active sprints, planned
+sprints, then a `Backlog` section. Point a saved view at the board filter, for example
+`filter = 12345 AND (resolution = Unresolved OR sprint in openSprints())`. Filters are local
+and never change the JQL.
+
+| Key | Action |
+| --- | --- |
+| `@` | Pick assignees to show (includes `Unassigned`) |
+| `#` | Pick labels to show |
+| `F` | Clear the assignee and label filters |
+| `Z` | Collapse or expand the selected ticket's sprint section |
+
+In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
+
 ## Ticket Detail
 
 | Key | Action |

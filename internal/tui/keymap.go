@@ -48,6 +48,7 @@ const (
 	keyContextToil           keyContext = "Create Toil"
 	keyContextQuery          keyContext = "Query"
 	keyContextStandup        keyContext = "Standup"
+	keyContextBacklogFilter  keyContext = "Backlog Filter"
 )
 
 type keyBinding struct {
@@ -138,6 +139,8 @@ func activeKeyContext(m Model) keyContext {
 		return keyContextComments
 	case m.mode == modeDetail:
 		return keyContextDetail
+	case m.backlogPicker.open:
+		return keyContextBacklogFilter
 	default:
 		return keyContextTable
 	}
@@ -212,6 +215,8 @@ func keyBindings(context keyContext) []keyBinding {
 		bindings = append(bindings, queryBindings()...)
 	case keyContextStandup:
 		bindings = append(bindings, standupBindings()...)
+	case keyContextBacklogFilter:
+		bindings = append(bindings, backlogFilterBindings()...)
 	}
 	return bindings
 }
@@ -240,7 +245,7 @@ func globalBindings(context keyContext) []keyBinding {
 			{Keys: []string{"q", "ctrl+c"}, FooterKey: "q", Label: "quit", Description: "Quit Jira.", Group: "Global"},
 		}
 	}
-	if context == keyContextQuery {
+	if context == keyContextQuery || context == keyContextBacklogFilter {
 		return []keyBinding{
 			{Keys: []string{"?"}, Label: "help", Description: "Open the keyboard help screen.", Group: "Global", Footer: true},
 			{Keys: []string{"ctrl+c"}, Label: "quit", Description: "Quit Jira.", Group: "Global"},
@@ -286,6 +291,10 @@ func tableBindings() []keyBinding {
 		{Keys: []string{"tab", "]", "shift+tab", "["}, FooterKey: "tab", Label: "view", Description: "Switch saved issue views.", Group: "Views"},
 		{Keys: []string{"f"}, Label: "active", Description: "Toggle local active-status filtering for loaded issues.", Group: "Views"},
 		{Keys: []string{"o", "O"}, Label: "sort", Description: "Cycle issue table sorting forward or backward.", Group: "Views"},
+		{Keys: []string{"@"}, Label: "assignee filter", Description: "Backlog layout: pick assignees to show.", Group: "Backlog"},
+		{Keys: []string{"#"}, Label: "label filter", Description: "Backlog layout: pick labels to show.", Group: "Backlog"},
+		{Keys: []string{"F"}, Label: "clear filters", Description: "Backlog layout: clear the assignee and label filters.", Group: "Backlog"},
+		{Keys: []string{"Z"}, Label: "collapse sprint", Description: "Backlog layout: collapse or expand the selected issue's sprint section.", Group: "Backlog"},
 		{Keys: []string{"pgup", "pgdn", "space", "ctrl+b", "ctrl+f"}, FooterKey: "pgup/pgdn", Label: "page", Description: "Page through the issue table.", Group: "Navigation"},
 	}
 }
@@ -301,6 +310,16 @@ func standupBindings() []keyBinding {
 		{Keys: []string{"ctrl+o"}, Label: "copy url", Description: "Copy the selected ticket URL.", Group: "Standup"},
 		{Keys: []string{"r"}, Label: "refresh", Description: "Reload the standup from Jira.", Group: "Standup", Footer: true},
 		{Keys: []string{"esc"}, Label: "back", Description: "Return to the issue list.", Group: "Standup", Footer: true},
+	}
+}
+
+func backlogFilterBindings() []keyBinding {
+	return []keyBinding{
+		{Keys: []string{"j", "k", "up", "down"}, FooterKey: "j/k", Label: "move", Description: "Move through the filter values.", Group: "Backlog Filter", Footer: true},
+		{Keys: []string{"space", "enter", "x"}, FooterKey: "space", Label: "toggle", Description: "Add or remove the value from the filter.", Group: "Backlog Filter", Footer: true},
+		{Keys: []string{"@", "#"}, FooterKey: "@/#", Label: "switch filter", Description: "Switch to the assignee or label filter.", Group: "Backlog Filter", Footer: true},
+		{Keys: []string{"F"}, Label: "clear filters", Description: "Clear the assignee and label filters.", Group: "Backlog Filter"},
+		{Keys: []string{"esc", "q"}, FooterKey: "esc", Label: "close", Description: "Close the filter picker.", Group: "Backlog Filter", Footer: true},
 	}
 }
 

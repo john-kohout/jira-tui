@@ -41,6 +41,11 @@ func (m *Model) publishTicketEvents(newIssues []jira.Issue, syncedAt time.Time) 
 	if syncedAt.IsZero() {
 		syncedAt = m.currentTime()
 	}
+	// When the previous list stopped at a smaller search limit (entering
+	// Backlog), keys missing from it were past the old cap rather than new
+	// tickets. A list loaded at a larger limit already holds every issue a
+	// smaller search can return, so missing keys there are genuinely new.
+	previousCapBelowLimit := m.issuesCappedAt > 0 && m.issuesCappedAt < m.activeIssueSearchLimit()
 	previousByKey := make(map[string]jira.Issue, len(m.issues))
 	for _, issue := range m.issues {
 		if strings.TrimSpace(issue.Key) == "" {
@@ -56,6 +61,9 @@ func (m *Model) publishTicketEvents(newIssues []jira.Issue, syncedAt time.Time) 
 		eventType := events.TypeJiraTicketNew
 		var previousIssue *jira.Issue
 		var changedFields []string
+		if !exists && previousCapBelowLimit {
+			continue
+		}
 		if exists {
 			changedFields = changedIssueFields(previous, issue)
 			if len(changedFields) == 0 {

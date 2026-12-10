@@ -151,7 +151,8 @@ non-ASCII symbols, then restart the terminal and run `jira config`.
 
 - Saved views for assigned work, created/reported work, project open work, current sprint, watched
   issues, and epics.
-- `L` switches local layouts: Lanes, Table, Workbench, and Planning where sprint metadata is useful.
+- `L` switches local layouts: Lanes, Table, Workbench, Planning where sprint metadata is useful,
+  and Backlog, which groups the view by sprint like Jira's board backlog.
 - `f` toggles the local active-ticket filter without changing JQL or cached issue data.
 - `x` loads open children for the focused parent; `X` loads all children, including resolved work.
 - `z` collapses or expands loaded descendants locally.
@@ -274,6 +275,9 @@ For a fuller reference grouped by screen, see [docs/keyboard.md](docs/keyboard.m
 | `.` | Ticket Actions |
 | `x`, `X` | Load child issues |
 | `z` | Collapse or expand loaded descendants |
+| `@`, `#` | Backlog layout: filter by assignee or label |
+| `F` | Backlog layout: clear filters |
+| `Z` | Backlog layout: collapse or expand a sprint section |
 | `o`, `O` | Sort forward or backward |
 | `ctrl+d` | Diagnostics |
 | `ctrl+n` | Notifications |

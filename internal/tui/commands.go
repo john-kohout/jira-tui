@@ -21,7 +21,7 @@ func (m Model) submitIssueSearch(requestID int, priority worker.Priority) tea.Cm
 			CoalesceKey: "search:" + m.activeIssueViewCacheKey(m.jql),
 			SearchIssues: &worker.SearchIssuesRequest{
 				JQL:             m.jql,
-				MaxResults:      maxIssues,
+				MaxResults:      m.activeIssueSearchLimit(),
 				IncludeChildren: m.activeViewIncludeChildren(),
 			},
 		})

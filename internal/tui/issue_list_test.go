@@ -159,15 +159,23 @@ func TestIssueLayoutModeCyclesWithoutChangingIssueScope(t *testing.T) {
 	originalView := model.view
 	originalFilter := model.statusFilter
 
-	for _, want := range []issueLayoutMode{issueLayoutPlanning, issueLayoutTable, issueLayoutWorkbench, issueLayoutLanes} {
+	for _, want := range []issueLayoutMode{issueLayoutPlanning, issueLayoutBacklog, issueLayoutTable, issueLayoutWorkbench, issueLayoutLanes} {
 		updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "L", Code: 'L'}))
 		model = updated.(Model)
 		if want == issueLayoutWorkbench {
 			if cmd == nil || !model.commentsLoading || model.commentsRequestKey != "ABC-1" {
 				t.Fatalf("entering Workbench should load selected comments, cmd=%v loading=%v key=%q", cmd != nil, model.commentsLoading, model.commentsRequestKey)
 			}
+		} else if want == issueLayoutBacklog {
+			if cmd == nil {
+				t.Fatal("entering Backlog should load its 500-issue view")
+			}
+		} else if want == issueLayoutTable {
+			if cmd == nil || !model.refreshing {
+				t.Fatal("leaving Backlog mid-search should replace it with a list-limit search")
+			}
 		} else if cmd != nil {
-			t.Fatal("non-Workbench layout cycling should remain local")
+			t.Fatal("other layout cycling should remain local")
 		}
 		if model.issueLayout != want {
 			t.Fatalf("issueLayout = %v, want %v", model.issueLayout, want)
@@ -1125,6 +1133,104 @@ func TestSearchResultPublishesTicketEventsForNewAndUpdatedIssues(t *testing.T) {
 	}
 	if newPayload.IssueKey != "ABC-2" || newPayload.Previous != nil || newPayload.Current.Summary != "New issue" {
 		t.Fatalf("new payload = %#v", newPayload)
+	}
+}
+
+func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *testing.T) {
+	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.Local)
+	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
+	defer func() { _ = stream.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	received, err := stream.Subscribe(ctx)
+	if err != nil {
+		t.Fatalf("Subscribe() error = %v", err)
+	}
+	model := NewModel(
+		&fakeIssueSearcher{},
+		"project = ABC",
+		WithEventStream(stream),
+		WithNow(func() time.Time { return now }),
+	)
+	defer model.workers.Stop()
+	model.loading = false
+	model.activeRequestID = 7
+	// The previous list came from a Table/Lanes search that stopped at the
+	// 50-issue cap; the user has since switched into Backlog (larger limit).
+	model.issues = []jira.Issue{
+		{Key: "ABC-1", Summary: "Old summary", Status: "To Do"},
+	}
+	model.issuesCappedAt = maxIssues
+	model.issueLayout = issueLayoutBacklog
+
+	updated, _ := model.Update(workerResultMsg{
+		result: worker.Result{
+			ID:   7,
+			Kind: worker.KindSearchIssues,
+			SearchIssues: &worker.SearchIssuesResult{
+				Issues: []jira.Issue{
+					{Key: "ABC-51", Summary: "Existing issue past the old cap", Status: "To Do"},
+					{Key: "ABC-1", Summary: "New summary", Status: "To Do"},
+				},
+				SyncedAt: now,
+			},
+		},
+	})
+	_ = updated.(Model)
+
+	// Events publish in result order, so a spurious "new" event for ABC-51
+	// would arrive before the update for ABC-1.
+	got := collectEventsForTest(t, received, 1)
+	if got[0].Type != events.TypeJiraTicketUpdated || got[0].DedupeKey != "ABC-1" {
+		t.Fatalf("first event = %s %s, want updated ABC-1 only", got[0].Type, got[0].DedupeKey)
+	}
+}
+
+func TestSearchResultAfterLeavingCappedBacklogReportsNewTickets(t *testing.T) {
+	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.Local)
+	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
+	defer func() { _ = stream.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	received, err := stream.Subscribe(ctx)
+	if err != nil {
+		t.Fatalf("Subscribe() error = %v", err)
+	}
+	model := NewModel(
+		&fakeIssueSearcher{},
+		"project = ABC",
+		WithEventStream(stream),
+		WithNow(func() time.Time { return now }),
+	)
+	defer model.workers.Stop()
+	model.loading = false
+	model.activeRequestID = 7
+	// The list was loaded in Backlog and stopped at the Backlog cap; the user
+	// then moved to Table without a reload.
+	model.issues = []jira.Issue{
+		{Key: "ABC-1", Summary: "Existing issue", Status: "To Do"},
+	}
+	model.issuesCappedAt = backlogMaxIssues
+	model.issueLayout = issueLayoutTable
+
+	updated, _ := model.Update(workerResultMsg{
+		result: worker.Result{
+			ID:   7,
+			Kind: worker.KindSearchIssues,
+			SearchIssues: &worker.SearchIssuesResult{
+				Issues: []jira.Issue{
+					{Key: "ABC-900", Summary: "Brand new issue", Status: "To Do"},
+					{Key: "ABC-1", Summary: "Existing issue", Status: "To Do"},
+				},
+				SyncedAt: now,
+			},
+		},
+	})
+	_ = updated.(Model)
+
+	got := collectEventsForTest(t, received, 1)
+	if got[0].Type != events.TypeJiraTicketNew || got[0].DedupeKey != "ABC-900" {
+		t.Fatalf("first event = %s %s, want new ABC-900", got[0].Type, got[0].DedupeKey)
 	}
 }
 

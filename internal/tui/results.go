@@ -822,6 +822,7 @@ func (m Model) handleSearchResult(result worker.Result) (Model, tea.Cmd) {
 	m.err = nil
 	m.publishTicketEvents(result.SearchIssues.Issues, result.SearchIssues.SyncedAt)
 	m.replaceIssues(result.SearchIssues.Issues)
+	m.issuesCappedAt = result.SearchIssues.CappedAt
 	m.hydrateVisibleExpandedChildren()
 	m.lastSynced = result.SearchIssues.SyncedAt
 	m.viewStale = false
