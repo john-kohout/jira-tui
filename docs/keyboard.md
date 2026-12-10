@@ -48,7 +48,8 @@ active Jira query or saved view.
 
 The Backlog layout groups the active view like Jira's board backlog: active sprints, planned
 sprints, then a `Backlog` section. Point a saved view at the board filter, for example
-`filter = 12345 AND resolution = Unresolved`. Filters are local and never change the JQL.
+`filter = 12345 AND (resolution = Unresolved OR sprint in openSprints())`. Filters are local
+and never change the JQL.
 
 | Key | Action |
 | --- | --- |
