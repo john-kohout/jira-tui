@@ -948,9 +948,6 @@ func (m Model) configFromFields() (config.Config, error) {
 	return cfg, config.Validate(cfg)
 }
 
-// viewsForSave keeps the user's saved views; the editor has no view fields.
-// On a project change only views still identical to the old project's
-// defaults move to the new project.
 func (m Model) viewsForSave(project string) ([]config.IssueView, string) {
 	defaults := config.DefaultViews(project)
 	if len(m.views) == 0 {
