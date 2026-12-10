@@ -1136,6 +1136,56 @@ func TestSearchResultPublishesTicketEventsForNewAndUpdatedIssues(t *testing.T) {
 	}
 }
 
+func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *testing.T) {
+	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.Local)
+	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
+	defer stream.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	received, err := stream.Subscribe(ctx)
+	if err != nil {
+		t.Fatalf("Subscribe() error = %v", err)
+	}
+	model := NewModel(
+		&fakeIssueSearcher{},
+		"project = ABC",
+		WithEventStream(stream),
+		WithNow(func() time.Time { return now }),
+	)
+	defer model.workers.Stop()
+	model.loading = false
+	model.activeRequestID = 7
+	// The previous list came from a Table/Lanes search that stopped at the
+	// 50-issue cap; the user has since switched into Backlog (larger limit).
+	model.issues = []jira.Issue{
+		{Key: "ABC-1", Summary: "Old summary", Status: "To Do"},
+	}
+	model.issuesCappedAt = maxIssues
+	model.issueLayout = issueLayoutBacklog
+
+	updated, _ := model.Update(workerResultMsg{
+		result: worker.Result{
+			ID:   7,
+			Kind: worker.KindSearchIssues,
+			SearchIssues: &worker.SearchIssuesResult{
+				Issues: []jira.Issue{
+					{Key: "ABC-51", Summary: "Existing issue past the old cap", Status: "To Do"},
+					{Key: "ABC-1", Summary: "New summary", Status: "To Do"},
+				},
+				SyncedAt: now,
+			},
+		},
+	})
+	_ = updated.(Model)
+
+	// Events publish in result order, so a spurious "new" event for ABC-51
+	// would arrive before the update for ABC-1.
+	got := collectEventsForTest(t, received, 1)
+	if got[0].Type != events.TypeJiraTicketUpdated || got[0].DedupeKey != "ABC-1" {
+		t.Fatalf("first event = %s %s, want updated ABC-1 only", got[0].Type, got[0].DedupeKey)
+	}
+}
+
 func TestAppEventMsgForwardsToEventConsumer(t *testing.T) {
 	var got []events.Event
 	consumer := func(event events.Event) {
