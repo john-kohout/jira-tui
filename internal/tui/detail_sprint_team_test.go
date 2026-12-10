@@ -110,14 +110,22 @@ func focusedDetailFieldForTest(model Model) string {
 	return ""
 }
 
-// fieldRowLinesForTest presses up to reach the field row, tabs through each
-// header line until it wraps, then presses down to the next line.
+// topFieldLineForTest presses down from the title onto the first header line.
+func topFieldLineForTest(t *testing.T, model Model) Model {
+	t.Helper()
+	model.summaryFocus = true
+	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyDown})
+	if !model.fieldsFocus {
+		t.Fatal("down from the title should focus the field row")
+	}
+	return model
+}
+
+// fieldRowLinesForTest reaches the first header line, tabs through each line
+// until it wraps, then presses down to the next line.
 func fieldRowLinesForTest(t *testing.T, model Model) (Model, [][]string) {
 	t.Helper()
-	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
-	if !model.fieldsFocus {
-		t.Fatal("up at the top of Overview should focus the field row")
-	}
+	model = topFieldLineForTest(t, model)
 	var lines [][]string
 	for model.fieldsFocus && len(lines) < 4 {
 		line := []string{focusedDetailFieldForTest(model)}
@@ -137,7 +145,7 @@ func fieldRowLinesForTest(t *testing.T, model Model) (Model, [][]string) {
 
 func focusDetailFieldForTest(t *testing.T, model Model, id string) Model {
 	t.Helper()
-	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
+	model = topFieldLineForTest(t, model)
 	for range 3 {
 		for range 6 {
 			if model.detailFieldFocused(id) {
@@ -481,5 +489,56 @@ func TestDetailFieldArrowsSkipFieldsCutFromNarrowHeader(t *testing.T) {
 	down := pressKeyForTest(t, model, tea.Key{Code: tea.KeyDown})
 	if down.fieldsFocus {
 		t.Fatalf("down should leave for sections when line 2 shows no editable field, focused=%q", focusedDetailFieldForTest(down))
+	}
+}
+
+func TestDetailUpFromSectionsEntersBottomHeaderLineNearestColumn(t *testing.T) {
+	up := tea.Key{Code: tea.KeyUp}
+	esc := tea.Key{Code: tea.KeyEsc}
+
+	fresh := pressKeyForTest(t, headerLayoutTestModel(t), up)
+	if got := focusedDetailFieldForTest(fresh); got != "sprint" {
+		t.Fatalf("up from Overview focused %q, want sprint on the header line just above the sections", got)
+	}
+
+	fromAssignee := pressKeyForTest(t, focusDetailFieldForTest(t, headerLayoutTestModel(t), "assignee"), esc)
+	if fromAssignee.fieldsFocus {
+		t.Fatal("esc should return to the sections")
+	}
+	sprint := pressKeyForTest(t, fromAssignee, up)
+	if got := focusedDetailFieldForTest(sprint); got != "sprint" {
+		t.Fatalf("up from Overview after Assignee focused %q, want sprint below Assignee", got)
+	}
+	assignee := pressKeyForTest(t, sprint, up)
+	if got := focusedDetailFieldForTest(assignee); got != "assignee" {
+		t.Fatalf("second up focused %q, want assignee on line 1", got)
+	}
+	if title := pressKeyForTest(t, assignee, up); !title.summaryFocus || title.fieldsFocus {
+		t.Fatalf("third up: summary=%v fields=%v, want the title", title.summaryFocus, title.fieldsFocus)
+	}
+}
+
+func TestDetailHiddenFieldSelectionResolvesToVisibleField(t *testing.T) {
+	model := pressKeyForTest(t, focusDetailFieldForTest(t, headerLayoutTestModel(t), "assignee"), tea.Key{Code: tea.KeyEsc})
+	model.width = 46
+	if strip := model.renderDetailControlStrip(model.detailHeaderWidth()); strings.Contains(strip, "Assignee") {
+		t.Fatalf("fixture expects a header too narrow for Assignee:\n%s", strip)
+	}
+
+	fields := pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
+	if got := focusedDetailFieldForTest(fields); got != "status" {
+		t.Fatalf("up with Assignee cut from the header focused %q, want status", got)
+	}
+	opened, _ := pressEnter(t, fields)
+	if opened.assigneeFocus || !(opened.transitionFocus || opened.transitionLoading) {
+		t.Fatalf("enter should open the visible Status field: assignee=%v transition=%v loading=%v", opened.assigneeFocus, opened.transitionFocus, opened.transitionLoading)
+	}
+
+	stale := headerLayoutTestModel(t)
+	stale.width = 46
+	stale.fieldsFocus = true
+	stale.selectDetailField("assignee")
+	if opened, _ := pressEnter(t, stale); opened.assigneeFocus {
+		t.Fatal("enter on a field row whose selection is cut from the header opened the hidden assignee picker")
 	}
 }

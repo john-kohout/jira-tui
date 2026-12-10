@@ -3318,17 +3318,49 @@ func (m *Model) selectDetailField(id string) {
 }
 
 // detailFieldPosition locates the selected field in the grid, falling back to
-// the first field when the selection is not on screen.
-func (m Model) detailFieldPosition(grid [][]detailFieldCell) (int, int) {
+// the first field (ok false) when the selection is not on screen.
+func (m Model) detailFieldPosition(grid [][]detailFieldCell) (row, col int, ok bool) {
 	id := m.selectedDetailFieldID()
 	for row, cells := range grid {
 		for col, cell := range cells {
 			if cell.field == id {
-				return row, col
+				return row, col, true
 			}
 		}
 	}
-	return 0, 0
+	return 0, 0, false
+}
+
+// focusDetailFields enters the field row on its bottom line from below or its
+// top line from above, picking the field nearest the previous selection's
+// column. It reports false and leaves focus alone when no field is on screen.
+func (m *Model) focusDetailFields(fromBelow bool) bool {
+	m.fieldsFocus = true
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		m.fieldsFocus = false
+		return false
+	}
+	center := 0
+	if row, col, ok := m.detailFieldPosition(grid); ok {
+		center = grid[row][col].start + grid[row][col].end
+	}
+	target := 0
+	if fromBelow {
+		target = len(grid) - 1
+	}
+	m.selectDetailField(nearestDetailFieldCell(grid[target], center).field)
+	return true
+}
+
+func nearestDetailFieldCell(cells []detailFieldCell, center int) detailFieldCell {
+	best := cells[0]
+	for _, cell := range cells[1:] {
+		if abs(cell.start+cell.end-center) < abs(best.start+best.end-center) {
+			best = cell
+		}
+	}
+	return best
 }
 
 func (m *Model) moveDetailField(delta int) {
@@ -3336,7 +3368,7 @@ func (m *Model) moveDetailField(delta int) {
 	if len(grid) == 0 {
 		return
 	}
-	row, col := m.detailFieldPosition(grid)
+	row, col, _ := m.detailFieldPosition(grid)
 	cells := grid[row]
 	m.selectDetailField(cells[(col+delta+len(cells))%len(cells)].field)
 }
@@ -3348,20 +3380,13 @@ func (m *Model) moveDetailFieldLine(delta int) bool {
 	if len(grid) == 0 {
 		return false
 	}
-	row, col := m.detailFieldPosition(grid)
+	row, col, _ := m.detailFieldPosition(grid)
 	target := row + delta
 	if target < 0 || target >= len(grid) {
 		return false
 	}
 	from := grid[row][col]
-	center := from.start + from.end
-	best := grid[target][0]
-	for _, cell := range grid[target][1:] {
-		if abs(cell.start+cell.end-center) < abs(best.start+best.end-center) {
-			best = cell
-		}
-	}
-	m.selectDetailField(best.field)
+	m.selectDetailField(nearestDetailFieldCell(grid[target], from.start+from.end).field)
 	return true
 }
 
@@ -3377,6 +3402,12 @@ func (m Model) detailFieldFocused(id string) bool {
 }
 
 func (m Model) editFocusedDetailField() (Model, tea.Cmd) {
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		return m, nil
+	}
+	row, col, _ := m.detailFieldPosition(grid)
+	m.selectDetailField(grid[row][col].field)
 	switch m.selectedDetailFieldID() {
 	case "priority":
 		return m.startPriorityEditor()

@@ -372,6 +372,9 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 	if footer := next.renderModelFooterHelp(next.browserLayout(next.width)); !strings.Contains(footer, "tab field") || !strings.Contains(footer, "enter edit") || !strings.Contains(footer, "↓ sections") {
 		t.Fatalf("field row footer = %q", footer)
 	}
+	if next = press(press(next, up), tea.Key{Code: tea.KeyLeft}); !next.detailFieldFocused("status") {
+		t.Fatalf("up to line 1 then left should focus status, selected=%d", next.selectedDetailField)
+	}
 	for _, want := range []string{"priority", "assignee", "status"} {
 		next = press(next, tab)
 		if !next.detailFieldFocused(want) {
@@ -428,13 +431,16 @@ func TestDetailLeftRightMoveWithinFocusedRow(t *testing.T) {
 				t.Fatalf("left from overview should move to the previous section, link=%v section=%q", wrapped.linkFocus, wrapped.focusedDetailTargetID())
 			}
 
-			fields := press(model, up)
-			fields = press(fields, right)
-			if !fields.detailFieldFocused("priority") || fields.focusedDetailTargetID() != "overview" {
-				t.Fatalf("right in field row: priority=%v section=%q", fields.detailFieldFocused("priority"), fields.focusedDetailTargetID())
+			fields := press(press(model, up), up)
+			if !fields.detailFieldFocused("priority") {
+				t.Fatalf("up twice should focus priority above sprint, selected=%d", fields.selectedDetailField)
 			}
-			if fields = press(fields, left); !fields.detailFieldFocused("status") {
-				t.Fatalf("left in field row should return to status, selected=%d", fields.selectedDetailField)
+			fields = press(fields, right)
+			if !fields.detailFieldFocused("assignee") || fields.focusedDetailTargetID() != "overview" {
+				t.Fatalf("right in field row: assignee=%v section=%q", fields.detailFieldFocused("assignee"), fields.focusedDetailTargetID())
+			}
+			if fields = press(fields, left); !fields.detailFieldFocused("priority") {
+				t.Fatalf("left in field row should return to priority, selected=%d", fields.selectedDetailField)
 			}
 
 			title := press(fields, up)
@@ -517,9 +523,9 @@ func TestDetailStatusKeyClosesOpenPriorityPicker(t *testing.T) {
 		t.Fatalf("t should replace the priority picker with the status picker: transition=%v priority=%v", status.transitionFocus, status.priorityFocus)
 	}
 
-	title := press(press(model, tea.Key{Code: tea.KeyUp}), tea.Key{Code: tea.KeyUp})
+	title := press(press(press(model, tea.Key{Code: tea.KeyUp}), tea.Key{Code: tea.KeyUp}), tea.Key{Code: tea.KeyUp})
 	if !title.summaryFocus {
-		t.Fatal("up twice should focus the title row")
+		t.Fatal("up through both header lines should focus the title row")
 	}
 	fromTitle := press(title, tea.Key{Text: "t", Code: 't'})
 	if !fromTitle.transitionFocus || fromTitle.summaryFocus {

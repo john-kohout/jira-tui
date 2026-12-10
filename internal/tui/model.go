@@ -1645,8 +1645,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 					return m, nil
 				}
-				if m.detailSectionAtTop() {
-					m.fieldsFocus = true
+				if m.detailSectionAtTop() && m.focusDetailFields(true) {
 					return m, nil
 				}
 				if m.canUseLinkSelection() {
@@ -1717,8 +1716,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				if m.summaryFocus {
-					m.summaryFocus = false
-					m.fieldsFocus = true
+					if m.focusDetailFields(false) {
+						m.summaryFocus = false
+					}
 					return m, nil
 				}
 				if m.fieldsFocus {
