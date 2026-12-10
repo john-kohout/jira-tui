@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/jcharette/jira-tui/internal/config"
 	"github.com/jcharette/jira-tui/internal/events"
 	"github.com/jcharette/jira-tui/internal/jira"
@@ -140,5 +142,59 @@ func TestSearchErrorForAnotherViewDoesNotReachTheActiveView(t *testing.T) {
 
 	if model.err != nil || model.viewStale {
 		t.Fatalf("err = %v viewStale = %v, want the Epics error kept off the Mine view", model.err, model.viewStale)
+	}
+}
+
+func TestTogglingChildrenOnActiveViewWithSearchInFlightSearchesTheNewView(t *testing.T) {
+	now := time.Date(2026, 12, 10, 11, 21, 24, 0, time.UTC)
+	views := []config.IssueView{
+		{Name: "Mine", JQL: "project = SERV AND assignee = currentUser()"},
+		{Name: "Epics", JQL: "project = SERV AND issuetype = Epic", IncludeChildren: true},
+	}
+	model := NewModel(
+		&fakeIssueSearcher{},
+		"",
+		WithViews(views, "Epics"),
+		WithSavedViewsWriter(func([]config.IssueView, string) error { return nil }),
+		WithNow(func() time.Time { return now }),
+	)
+	defer model.workers.Stop()
+	model, _ = model.startRefresh()
+	oldRequest := model.nextRequestID
+	if !model.loading {
+		t.Fatal("want an Epics search in flight")
+	}
+
+	model.startQueryModal()
+	model.queryMode = queryModeViews
+	model.queryViewSelected = model.view
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "i", Code: 'i'}))
+	model = updated.(Model)
+	if model.views[1].IncludeChildren {
+		t.Fatal("include_children was not toggled on the active view")
+	}
+	newRequest := model.nextRequestID
+	if cmd == nil || newRequest == oldRequest || model.issueSearches[newRequest] != model.activeIssueViewCacheKey(model.jql) {
+		t.Fatalf("cmd = %v request = %d, want a new search owned by the toggled view", cmd != nil, newRequest)
+	}
+
+	updated, _ = model.Update(workerResultMsg{result: worker.Result{
+		ID:           oldRequest,
+		Kind:         worker.KindSearchIssues,
+		SearchIssues: &worker.SearchIssuesResult{Issues: []jira.Issue{{Key: "SERV-1"}, {Key: "OG-2", ParentKey: "SERV-1"}}, SyncedAt: now},
+	}})
+	model = updated.(Model)
+	if len(model.issues) != 0 || !model.loading {
+		t.Fatalf("issues = %v loading = %v, want the old-key result kept off screen", issueKeysForTest(model.issues), model.loading)
+	}
+
+	updated, _ = model.Update(workerResultMsg{result: worker.Result{
+		ID:           newRequest,
+		Kind:         worker.KindSearchIssues,
+		SearchIssues: &worker.SearchIssuesResult{Issues: []jira.Issue{{Key: "SERV-1"}}, SyncedAt: now},
+	}})
+	model = updated.(Model)
+	if model.loading || model.refreshing || !reflect.DeepEqual(issueKeysForTest(model.issues), []string{"SERV-1"}) {
+		t.Fatalf("loading = %v refreshing = %v issues = %v, want the toggled view's result shown", model.loading, model.refreshing, issueKeysForTest(model.issues))
 	}
 }
