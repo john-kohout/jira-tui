@@ -550,3 +550,92 @@ func TestDetailHiddenFieldSelectionResolvesToVisibleField(t *testing.T) {
 		t.Fatal("enter on a field row whose selection is cut from the header opened the hidden assignee picker")
 	}
 }
+
+func TestDetailLeftRightWrapOnEveryLine(t *testing.T) {
+	left, right := tea.Key{Code: tea.KeyLeft}, tea.Key{Code: tea.KeyRight}
+	model := headerLayoutTestModel(t)
+	targets := model.detailTargets()
+	lastSection := targets[len(targets)-1].ID
+	tests := []struct {
+		name        string
+		start       Model
+		first, last string
+	}{
+		{"sections", model, "overview", lastSection},
+		{"sprint and team", focusDetailFieldForTest(t, model, "sprint"), "sprint", "team"},
+		{"status priority assignee", focusDetailFieldForTest(t, model, "status"), "status", "assignee"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			startLine, _ := detailNavPositionForTest(tc.start)
+			wrappedLeft := pressKeyForTest(t, tc.start, left)
+			if line, item := detailNavPositionForTest(wrappedLeft); line != startLine || item != tc.last {
+				t.Fatalf("left from %s at line %d %q, want line %d %q", tc.first, line, item, startLine, tc.last)
+			}
+			if line, item := detailNavPositionForTest(pressKeyForTest(t, wrappedLeft, right)); line != startLine || item != tc.first {
+				t.Fatalf("right from %s at line %d %q, want line %d %q", tc.last, line, item, startLine, tc.first)
+			}
+		})
+	}
+
+	title := pressKeyForTest(t, focusDetailFieldForTest(t, model, "status"), tea.Key{Code: tea.KeyUp})
+	for _, key := range []tea.Key{left, right} {
+		if line, item := detailNavPositionForTest(pressKeyForTest(t, title, key)); line != 1 || item != "title" {
+			t.Fatalf("%s on the title moved to line %d %q", key.String(), line, item)
+		}
+	}
+}
+
+func TestDetailUpDownDoNotWrapPastTitleOrSections(t *testing.T) {
+	up, down := tea.Key{Code: tea.KeyUp}, tea.Key{Code: tea.KeyDown}
+	model := headerLayoutTestModel(t)
+	title := pressKeyForTest(t, pressKeyForTest(t, pressKeyForTest(t, model, up), up), up)
+	if line, _ := detailNavPositionForTest(title); line != 1 {
+		t.Fatalf("three ups from sections at line %d, want the title", line)
+	}
+	if line, item := detailNavPositionForTest(pressKeyForTest(t, title, up)); line != 1 || item != "title" {
+		t.Fatalf("up from the title wrapped to line %d %q", line, item)
+	}
+	if line, item := detailNavPositionForTest(pressKeyForTest(t, model, down)); line != 4 || item != "overview" {
+		t.Fatalf("down from the section row wrapped to line %d %q", line, item)
+	}
+}
+
+func TestDetailEachLineRemembersItsOwnSelection(t *testing.T) {
+	up, down := tea.Key{Code: tea.KeyUp}, tea.Key{Code: tea.KeyDown}
+	left, right := tea.Key{Code: tea.KeyLeft}, tea.Key{Code: tea.KeyRight}
+	model := headerLayoutTestModel(t)
+	for _, key := range []tea.Key{right, right, up, left, up, left, up, down, down, down} {
+		model = pressKeyForTest(t, model, key)
+	}
+	// Comments on the sections, Team on line 3, Assignee on line 2.
+	if line, item := detailNavPositionForTest(model); line != 4 || item != "comments" {
+		t.Fatalf("back on the section row at line %d %q, want comments", line, item)
+	}
+	for _, want := range []struct {
+		line int
+		item string
+	}{{3, "team"}, {2, "assignee"}, {1, "title"}} {
+		model = pressKeyForTest(t, model, up)
+		if line, item := detailNavPositionForTest(model); line != want.line || item != want.item {
+			t.Fatalf("up reached line %d %q, want line %d %q", line, item, want.line, want.item)
+		}
+	}
+	for _, want := range []struct {
+		line int
+		item string
+	}{{2, "assignee"}, {3, "team"}, {4, "comments"}} {
+		model = pressKeyForTest(t, model, down)
+		if line, item := detailNavPositionForTest(model); line != want.line || item != want.item {
+			t.Fatalf("down reached line %d %q, want line %d %q", line, item, want.line, want.item)
+		}
+	}
+}
+
+func TestDetailUpSkipsSprintLineMissingFromNarrowHeader(t *testing.T) {
+	model := headerLayoutTestModel(t)
+	model.width = 46
+	if line, item := detailNavPositionForTest(pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})); line != 2 || item != "status" {
+		t.Fatalf("up with no Sprint/Team on screen at line %d %q, want line 2 status", line, item)
+	}
+}
