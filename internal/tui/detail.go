@@ -1901,17 +1901,40 @@ func (m *Model) focusStatusTransitions() {
 	m.jumpDetailSection("Status")
 }
 
+// resetFieldPickers closes every field picker and abandons their pending
+// loads, so a late result cannot reopen a picker behind the one being started.
+func (m *Model) resetFieldPickers() {
+	m.linkFocus = false
+	m.hierarchyFocus = false
+	m.actionFocus = false
+	m.transitionFocus = false
+	m.priorityFocus = false
+	m.summaryFocus = false
+	m.labelsFocus = false
+	m.componentsFocus = false
+	m.assigneeFocus = false
+	m.sprintFocus = false
+	m.genericFieldFocus = false
+	m.transitionLoading = false
+	m.summaryMetadataLoading = false
+	m.priorityMetadataLoading = false
+	m.labelsMetadataLoading = false
+	m.componentsMetadataLoading = false
+	m.genericFieldMetadataLoading = false
+	m.activeTransitionsReqID = 0
+	m.activeSummaryMetadataReqID = 0
+	m.activePriorityMetadataReqID = 0
+	m.activeLabelsMetadataReqID = 0
+	m.activeComponentsMetadataReqID = 0
+	m.activeGenericFieldMetadataReqID = 0
+}
+
 func (m Model) startStatusTransitionPicker() (Model, tea.Cmd) {
 	selected, ok := m.selectedIssue()
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.priorityFocus = false
-	m.summaryFocus = false
-	m.labelsFocus = false
+	m.resetFieldPickers()
 	m.jumpDetailSection("Status")
 	m.hydrateIssueTransitions(selected.Key)
 	if transitions := m.transitions[selected.Key]; len(transitions) > 0 {
@@ -1922,15 +1945,11 @@ func (m Model) startStatusTransitionPicker() (Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	if m.transitionLoading && m.transitionRequestKey == selected.Key {
-		return m, nil
-	}
 	m.nextRequestID++
 	m.activeTransitionsReqID = m.nextRequestID
 	m.transitionRequestKey = selected.Key
 	m.transitionLoading = true
 	m.transitionErr = nil
-	m.transitionFocus = false
 	m.detailNotice = "Loading status transitions for " + selected.Key + "."
 	return m, m.submitIssueTransitions(m.activeTransitionsReqID, selected.Key)
 }
@@ -2339,21 +2358,13 @@ func (m Model) startPriorityEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.labelsFocus = false
+	m.resetFieldPickers()
 	m.priorityFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginPriorityEditing(metadata), nil
 		}
-	}
-	if m.priorityMetadataLoading && m.priorityMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activePriorityMetadataReqID = m.nextRequestID
@@ -2390,22 +2401,13 @@ func (m Model) startLabelsEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.priorityFocus = false
-	m.assigneeFocus = false
+	m.resetFieldPickers()
 	m.labelsFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginLabelsEditing(metadata), nil
 		}
-	}
-	if m.labelsMetadataLoading && m.labelsMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeLabelsMetadataReqID = m.nextRequestID
@@ -2471,23 +2473,13 @@ func (m Model) startComponentsEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.summaryFocus = false
-	m.priorityFocus = false
-	m.labelsFocus = false
-	m.assigneeFocus = false
+	m.resetFieldPickers()
 	m.componentsFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
 	if metadata, ok := m.editMetadata[selected.Key]; ok {
 		if _, cached := m.cachedIssueEditMetadata(selected.Key); !cached || m.isIssueEditMetadataFresh(selected.Key) {
 			return m.beginComponentsEditing(metadata), nil
 		}
-	}
-	if m.componentsMetadataLoading && m.componentsMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeComponentsMetadataReqID = m.nextRequestID
@@ -2620,12 +2612,7 @@ func (m Model) submitSelectedPriority() (Model, tea.Cmd) {
 }
 
 func (m Model) startAssigneePicker() (Model, tea.Cmd) {
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
-	m.priorityFocus = false
-	m.summaryFocus = false
+	m.resetFieldPickers()
 	m.assigneeFocus = true
 	m.assigneeQuery = ""
 	m.assigneeQueryEditor = newUserSearchInput("")
@@ -2745,10 +2732,7 @@ func (m Model) startSummaryEditor() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.linkFocus = false
-	m.hierarchyFocus = false
-	m.actionFocus = false
-	m.transitionFocus = false
+	m.resetFieldPickers()
 	m.fieldsFocus = false
 	m.summaryFocus = true
 	m.hydrateIssueEditMetadata(selected.Key)
@@ -2761,9 +2745,6 @@ func (m Model) startSummaryEditor() (Model, tea.Cmd) {
 			m.beginSummaryEditing()
 			return m, nil
 		}
-	}
-	if m.summaryMetadataLoading && m.summaryMetadataRequestKey == selected.Key {
-		return m, nil
 	}
 	m.nextRequestID++
 	m.activeSummaryMetadataReqID = m.nextRequestID

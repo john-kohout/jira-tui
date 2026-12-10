@@ -527,6 +527,83 @@ func TestDetailStatusKeyClosesOpenPriorityPicker(t *testing.T) {
 	}
 }
 
+func TestDetailLateTransitionsDoNotOpenBehindPriorityPicker(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	press := func(m Model, key tea.Key) Model {
+		t.Helper()
+		updated, _ := m.Update(tea.KeyPressMsg(key))
+		return updated.(Model)
+	}
+
+	loading := press(model, tea.Key{Text: "t", Code: 't'})
+	if !loading.transitionLoading {
+		t.Fatal("t without cached transitions should start loading them")
+	}
+	transitionsReqID := loading.activeTransitionsReqID
+	priority := press(loading, tea.Key{Text: "p", Code: 'p'})
+	if !priority.priorityFocus {
+		t.Fatal("p should open the priority picker")
+	}
+
+	updated, _ := priority.Update(workerResultMsg{result: worker.Result{
+		ID:   transitionsReqID,
+		Kind: worker.KindGetTransitions,
+		GetTransitions: &worker.GetTransitionsResult{
+			Key:         "ABC-1",
+			Transitions: []jira.Transition{{ID: "21", Name: "Start Progress", ToStatus: "In Progress"}},
+			SyncedAt:    time.Now(),
+		},
+	}})
+	next := updated.(Model)
+	if next.transitionFocus || !next.priorityFocus {
+		t.Fatalf("late transitions must not take focus from the priority picker: transition=%v priority=%v", next.transitionFocus, next.priorityFocus)
+	}
+}
+
+func TestDetailLatePriorityMetadataDoesNotOpenBehindStatusPicker(t *testing.T) {
+	model := newTicketDetailActionContractModel(t)
+	selected, _ := model.selectedIssue()
+	model.transitions = map[string][]jira.Transition{
+		selected.Key: {{ID: "21", Name: "Start Progress", ToStatus: "In Progress"}},
+	}
+	press := func(m Model, key tea.Key) Model {
+		t.Helper()
+		updated, _ := m.Update(tea.KeyPressMsg(key))
+		return updated.(Model)
+	}
+
+	loading := press(model, tea.Key{Text: "p", Code: 'p'})
+	if !loading.priorityMetadataLoading {
+		t.Fatal("p without cached metadata should start loading it")
+	}
+	metadataReqID := loading.activePriorityMetadataReqID
+	status := press(loading, tea.Key{Text: "t", Code: 't'})
+	if !status.transitionFocus || status.priorityMetadataLoading {
+		t.Fatalf("t should show only the status picker: transition=%v priorityLoading=%v", status.transitionFocus, status.priorityMetadataLoading)
+	}
+
+	updated, _ := status.Update(workerResultMsg{result: worker.Result{
+		ID:   metadataReqID,
+		Kind: worker.KindGetEditMetadata,
+		GetEditMetadata: &worker.GetEditMetadataResult{
+			Key: "ABC-1",
+			Metadata: jira.EditMetadata{
+				Priority: jira.EditField{
+					ID:            "priority",
+					Name:          "Priority",
+					Editable:      true,
+					AllowedValues: []jira.FieldOption{{ID: "2", Name: "High"}},
+				},
+			},
+			SyncedAt: time.Now(),
+		},
+	}})
+	next := updated.(Model)
+	if next.priorityFocus || !next.transitionFocus {
+		t.Fatalf("late priority metadata must not take focus from the status picker: transition=%v priority=%v", next.transitionFocus, next.priorityFocus)
+	}
+}
+
 func TestDetailFieldRowHighlightYieldsToOpenPicker(t *testing.T) {
 	model := newTicketDetailActionContractModel(t)
 	selected, _ := model.selectedIssue()
