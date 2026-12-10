@@ -3,6 +3,7 @@ package configui
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -592,5 +593,71 @@ func TestQueriesSectionEditsDefaultTeam(t *testing.T) {
 	}
 	if next.DefaultTeamFieldID != "customfield_2" || next.DefaultTeamID != "" || next.DefaultTeamName != "" {
 		t.Fatalf("edited = %q/%q/%q", next.DefaultTeamFieldID, next.DefaultTeamID, next.DefaultTeamName)
+	}
+}
+
+func savedViewsTestConfig(views []config.IssueView, active string) config.Config {
+	cfg := config.Defaults()
+	cfg.ActiveProfile = "work"
+	cfg.BaseURL = "https://example.atlassian.net"
+	cfg.Email = "person@example.com"
+	cfg.APIToken = "secret"
+	cfg.DefaultProject = "ABC"
+	cfg.DefaultJQL = config.DefaultJQLForProject("ABC")
+	cfg.Views = views
+	cfg.ActiveView = active
+	return cfg
+}
+
+func TestConfigEditorSaveKeepsSavedViews(t *testing.T) {
+	views := []config.IssueView{
+		{Name: "Mine", JQL: "assignee = currentUser()"},
+		{Name: "Current Sprint", JQL: "filter = 4242 AND sprint in openSprints()"},
+	}
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Current Sprint"), nil)
+	setFieldForTest(&model, "Default Team ID", "17")
+
+	cfg, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	if !reflect.DeepEqual(cfg.Views, views) || cfg.ActiveView != "Current Sprint" {
+		t.Fatalf("views = %#v active = %q, want them unchanged", cfg.Views, cfg.ActiveView)
+	}
+}
+
+func TestConfigEditorProjectChangeMovesOnlyUneditedDefaults(t *testing.T) {
+	views := config.DefaultViews("ABC")
+	views[0].JQL = "project = ABC AND assignee = currentUser()"
+	model := NewModel("/tmp/jira.toml", savedViewsTestConfig(views, "Assigned"), nil)
+	setFieldForTest(&model, "Default Project", "XYZ")
+
+	cfg, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	want := config.DefaultViews("XYZ")
+	want[0] = views[0]
+	if !reflect.DeepEqual(cfg.Views, want) {
+		t.Fatalf("views = %#v, want %#v", cfg.Views, want)
+	}
+}
+
+func TestConfigEditorFirstRunWritesBuiltInViews(t *testing.T) {
+	cfg := savedViewsTestConfig(nil, "")
+	cfg.DefaultProject = ""
+	cfg.DefaultJQL = config.Defaults().DefaultJQL
+	cfg.Views = []config.IssueView{{Name: "Default", JQL: cfg.DefaultJQL}}
+	cfg.ActiveView = "Default"
+	model := NewModel("/tmp/jira.toml", cfg, nil)
+	setFieldForTest(&model, "Default Project", "ABC")
+
+	saved, err := model.Config()
+	if err != nil {
+		t.Fatalf("Config() error = %v", err)
+	}
+	want := config.DefaultViews("ABC")
+	if len(want) == 0 || !reflect.DeepEqual(saved.Views, want) || saved.ActiveView != want[0].Name {
+		t.Fatalf("views = %#v active = %q, want %#v", saved.Views, saved.ActiveView, want)
 	}
 }

@@ -39,6 +39,10 @@ type Model struct {
 	testing     bool
 	testStatus  string
 	testDetails string
+
+	views      []config.IssueView
+	activeView string
+	project    string
 }
 
 type field struct {
@@ -102,6 +106,10 @@ type connectionTestMsg struct {
 }
 
 func NewModel(path string, cfg config.Config, problems []string) Model {
+	views, activeView := cfg.Views, cfg.ActiveView
+	if cfg.DefaultProject == "" && len(views) == 1 && views[0] == (config.IssueView{Name: "Default", JQL: cfg.DefaultJQL}) {
+		views, activeView = nil, ""
+	}
 	return Model{
 		path: path,
 		fields: []field{
@@ -159,8 +167,11 @@ func NewModel(path string, cfg config.Config, problems []string) Model {
 			{section: sectionNotifications, label: "Max Items", value: strconv.Itoa(cfg.Notifications.MaxItems)},
 			{section: sectionKeys, label: "Submit Key", value: cfg.Keys.Submit, help: "Key that submits forms and dialogs. Default ctrl+s."},
 		},
-		problems: problems,
-		theme:    ui.NewTheme(cfg.Theme),
+		problems:   problems,
+		theme:      ui.NewTheme(cfg.Theme),
+		views:      views,
+		activeView: activeView,
+		project:    cfg.DefaultProject,
 	}
 }
 
@@ -541,11 +552,12 @@ func (m Model) renderMenu(layout layout) string {
 			cursor = ">"
 		}
 		line := fmt.Sprintf("%s %s", cursor, sectionLabels[section])
-		if section == m.section {
+		switch section {
+		case m.section:
 			line = m.theme.Selected.Render(line)
-		} else if section == sectionSave {
+		case sectionSave:
 			line = m.theme.Success.Render(line)
-		} else if section == sectionQuit {
+		case sectionQuit:
 			line = m.theme.Muted.Render(line)
 		}
 		b.WriteString(line)
@@ -932,11 +944,29 @@ func (m Model) configFromFields() (config.Config, error) {
 	if cfg.DefaultJQL == "" || cfg.DefaultJQL == config.Defaults().DefaultJQL {
 		cfg.DefaultJQL = config.DefaultJQLForProject(cfg.DefaultProject)
 	}
-	cfg.Views = config.DefaultViews(cfg.DefaultProject)
-	if len(cfg.Views) > 0 {
-		cfg.ActiveView = cfg.Views[0].Name
-	}
+	cfg.Views, cfg.ActiveView = m.viewsForSave(cfg.DefaultProject)
 	return cfg, config.Validate(cfg)
+}
+
+func (m Model) viewsForSave(project string) ([]config.IssueView, string) {
+	defaults := config.DefaultViews(project)
+	if len(m.views) == 0 {
+		if len(defaults) == 0 {
+			return nil, ""
+		}
+		return defaults, defaults[0].Name
+	}
+	views := append([]config.IssueView(nil), m.views...)
+	if project != m.project {
+		for i, old := range config.DefaultViews(m.project) {
+			for j := range views {
+				if views[j] == old && i < len(defaults) {
+					views[j] = defaults[i]
+				}
+			}
+		}
+	}
+	return views, m.activeView
 }
 
 func (m Model) itemsForSection() []field {
@@ -1111,7 +1141,7 @@ func renderOptionPicker(theme ui.Theme, value string, options []string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
 	rendered := make([]string, 0, len(options))
 	for _, option := range options {
-		text := option
+		var text string
 		if strings.EqualFold(option, value) {
 			text = theme.Selected.Render(option)
 		} else {
