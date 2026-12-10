@@ -94,6 +94,7 @@ func TestDiagnosticsRecordsSearchIssueTypeSample(t *testing.T) {
 		ID:   42,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
+			Query: model.activeIssueSearchRequest(),
 			Issues: []jira.Issue{
 				{Key: "ABC-1", IssueType: "Epic"},
 				{Key: "ABC-2", IssueType: "Epic"},
@@ -226,6 +227,7 @@ func TestDiagnosticsRecordsSanitizedAPIResult(t *testing.T) {
 		ID:   42,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
+			Query:    model.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "ABC-1"}, {Key: "ABC-2"}},
 			SyncedAt: now,
 		},

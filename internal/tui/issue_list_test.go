@@ -725,6 +725,7 @@ func TestLoadedIssuesIgnoreStaleRequest(t *testing.T) {
 			ID:   1,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query:    model.activeIssueSearchRequest(),
 				Issues:   []jira.Issue{{Key: "ABC-2", Summary: "Stale"}},
 				SyncedAt: time.Now(),
 			},
@@ -754,6 +755,7 @@ func TestLoadedIssuesPreserveSelectedIssue(t *testing.T) {
 			ID:   2,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query: model.activeIssueSearchRequest(),
 				Issues: []jira.Issue{
 					{Key: "ABC-2"},
 					{Key: "ABC-3"},
@@ -789,6 +791,7 @@ func TestSearchResultDoesNotPrefetchSelectedIssueComments(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query:    model.activeIssueSearchRequest(),
 				Issues:   []jira.Issue{{Key: "ABC-1", Summary: "Loaded issue"}},
 				SyncedAt: now,
 			},
@@ -821,6 +824,7 @@ func TestSearchResultSkipsMissingDetailPrefetchForLargeView(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query:    model.activeIssueSearchRequest(),
 				Issues:   issues,
 				SyncedAt: now,
 			},
@@ -852,6 +856,7 @@ func TestSearchResultPrefetchesMissingSelectedDetailForSmallView(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query: model.activeIssueSearchRequest(),
 				Issues: []jira.Issue{
 					{Key: "ABC-1", Summary: "Selected issue"},
 					{Key: "ABC-2", Summary: "Second issue"},
@@ -1048,6 +1053,7 @@ func TestSearchResultPersistsActiveView(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query:    model.activeIssueSearchRequest(),
 				Issues:   []jira.Issue{{Key: "ABC-1", Summary: "Persist me"}},
 				SyncedAt: now,
 			},
@@ -1097,6 +1103,7 @@ func TestSearchResultPublishesTicketEventsForNewAndUpdatedIssues(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query: model.activeIssueSearchRequest(),
 				Issues: []jira.Issue{
 					{Key: "ABC-1", Summary: "New summary", Status: "In Progress"},
 					{Key: "ABC-2", Summary: "New issue", Status: "To Do"},
@@ -1168,6 +1175,7 @@ func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query: model.activeIssueSearchRequest(),
 				Issues: []jira.Issue{
 					{Key: "ABC-51", Summary: "Existing issue past the old cap", Status: "To Do"},
 					{Key: "ABC-1", Summary: "New summary", Status: "To Do"},
@@ -1218,6 +1226,7 @@ func TestSearchResultAfterLeavingCappedBacklogReportsNewTickets(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query: model.activeIssueSearchRequest(),
 				Issues: []jira.Issue{
 					{Key: "ABC-900", Summary: "Brand new issue", Status: "To Do"},
 					{Key: "ABC-1", Summary: "Existing issue", Status: "To Do"},
@@ -1293,6 +1302,7 @@ func TestColdSearchResultDoesNotPublishTicketEvents(t *testing.T) {
 			ID:   7,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
+				Query:    model.activeIssueSearchRequest(),
 				Issues:   []jira.Issue{{Key: "ABC-1", Summary: "Initial cold load"}},
 				SyncedAt: now,
 			},

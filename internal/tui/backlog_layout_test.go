@@ -338,11 +338,11 @@ func TestSwitchingToBacklogRestoresTheCeilingNoteFromDisk(t *testing.T) {
 	t.Cleanup(model.workers.Stop)
 	model.loading = false
 	model.issueLayout = issueLayoutPlanning
-	before := model.activeRequestID
 
-	model = pressBacklogKey(t, model, "L")
-	if model.activeRequestID != before {
-		t.Fatalf("activeRequestID = %d, want the fresh Backlog record reused without a search", model.activeRequestID)
+	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "L", Code: 'L'}))
+	model = updated.(Model)
+	if cmd != nil {
+		t.Fatal("L returned a command, want the fresh Backlog record reused without a search")
 	}
 	if len(model.issues) != 2 || model.backlogCapNote() != "showing first 500" {
 		t.Fatalf("issues = %d note = %q", len(model.issues), model.backlogCapNote())
@@ -507,6 +507,7 @@ func TestListSearchInFlightDoesNotReplaceTheBacklogView(t *testing.T) {
 		ID:   listRequest,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
+			Query:    model.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "SERV-1", Summary: "From the 50-issue search"}},
 			SyncedAt: time.Now(),
 			CappedAt: maxIssues,
@@ -539,6 +540,7 @@ func TestBacklogSearchInFlightIsReissuedWhenLeavingBacklog(t *testing.T) {
 		ID:   backlogRequest,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
+			Query:    model.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "SERV-1"}},
 			SyncedAt: time.Now(),
 			CappedAt: backlogMaxIssues,

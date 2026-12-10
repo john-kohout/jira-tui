@@ -803,6 +803,9 @@ func (m Model) handleSearchResult(result worker.Result) (Model, tea.Cmd) {
 	}
 	m.loading = false
 	m.refreshing = false
+	if result.SearchIssues != nil && issueSearchCacheKey(result.SearchIssues.Query) != m.activeIssueViewCacheKey(m.jql) {
+		return m, nil
+	}
 	if result.Err != nil {
 		m.err = result.Err
 		m.markActiveIssueViewCacheError(m.jql, result.Err)

@@ -1800,10 +1800,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if searchInFlight {
 						// A search sent under the old limit would otherwise land
 						// in this layout and be cached under its key.
-						m.nextRequestID++
-						m.activeRequestID = m.nextRequestID
-						m.loading = false
-						m.refreshing = false
+						m.retireIssueSearch()
 					}
 					if searchInFlight || m.issueLayout == issueLayoutBacklog {
 						return m.startRefreshWithCache(true, worker.PriorityForeground)

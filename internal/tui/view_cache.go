@@ -60,9 +60,23 @@ func activeIssueViewCacheKey(jql string, includeChildren bool) string {
 }
 
 func (m Model) activeIssueViewCacheKey(jql string) string {
-	key := activeIssueViewCacheKey(jql, m.activeViewIncludeChildren())
-	if limit := m.activeIssueSearchLimit(); limit != maxIssues {
-		key += "\x00limit=" + strconv.Itoa(limit)
+	query := m.activeIssueSearchRequest()
+	query.JQL = jql
+	return issueSearchCacheKey(query)
+}
+
+func (m Model) activeIssueSearchRequest() worker.SearchIssuesRequest {
+	return worker.SearchIssuesRequest{
+		JQL:             m.jql,
+		MaxResults:      m.activeIssueSearchLimit(),
+		IncludeChildren: m.activeViewIncludeChildren(),
+	}
+}
+
+func issueSearchCacheKey(query worker.SearchIssuesRequest) string {
+	key := activeIssueViewCacheKey(query.JQL, query.IncludeChildren)
+	if query.MaxResults != maxIssues {
+		key += "\x00limit=" + strconv.Itoa(query.MaxResults)
 	}
 	return key
 }

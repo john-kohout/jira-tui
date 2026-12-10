@@ -26,6 +26,7 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 			m.applyActiveIssueView(record, !fresh)
 			if fresh {
 				m.recordDiagnosticEvent(diagnosticKindCache, "active_view", "hit", m.activeViewName())
+				m.retireIssueSearch()
 				return m, nil
 			}
 			m.recordDiagnosticEvent(diagnosticKindCache, "active_view", "stale", m.activeViewName())
@@ -52,6 +53,13 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 		cmds = append(cmds, planningCmd)
 	}
 	return m, tea.Batch(cmds...)
+}
+
+func (m *Model) retireIssueSearch() {
+	m.nextRequestID++
+	m.activeRequestID = m.nextRequestID
+	m.loading = false
+	m.refreshing = false
 }
 
 func (m Model) startPlanningMetadataLoad() (Model, tea.Cmd) {

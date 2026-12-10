@@ -392,6 +392,7 @@ func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 		ID:   99,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
+			Query:    next.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "PROJ-1", Summary: "Wire up login"}, {Key: "PROJ-9", Summary: "Other"}},
 			SyncedAt: standupNow,
 		},
@@ -455,6 +456,7 @@ func TestStandupVisitEndsWhenTicketIsCreatedFromDetail(t *testing.T) {
 		ID:   99,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
+			Query:    next.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "PROJ-1", Summary: "Wire up login"}, {Key: "PROJ-10", Summary: "Follow-up"}},
 			SyncedAt: standupNow,
 		},
