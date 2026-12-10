@@ -61,8 +61,6 @@ func (m Model) startPlanningMetadataLoad() (Model, tea.Cmd) {
 	return m.loadPlanningMetadata()
 }
 
-// loadPlanningMetadata loads the project's boards and their open sprints once,
-// whatever the active view.
 func (m Model) loadPlanningMetadata() (Model, tea.Cmd) {
 	if strings.TrimSpace(m.planningProjectKey) == "" {
 		return m, nil
@@ -589,8 +587,6 @@ func (m *Model) updateIssueSummary(key string, summary string) {
 	})
 }
 
-// updateIssueTeam shows a saved team value in the detail header without
-// reloading the ticket.
 func (m *Model) updateIssueTeam(key string, teamID string, teamName string) {
 	if key == "" {
 		return

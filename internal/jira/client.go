@@ -191,17 +191,12 @@ type IssueDetail struct {
 	OriginalEstimate  string
 	RemainingEstimate string
 	IssueLinks        []IssueLink
-	// Sprint is the ticket's current sprint: an active or future sprint when
-	// it has one, otherwise its most recent closed sprint. SprintKnown is false
-	// when the site's Sprint field could not be resolved or was not fetched.
-	Sprint      IssueSprint
-	SprintKnown bool
-	Created     time.Time
-	Updated     time.Time
+	Sprint            IssueSprint
+	SprintKnown       bool
+	Created           time.Time
+	Updated           time.Time
 }
 
-// IssueSprint is the sprint shown for one ticket. A zero value with
-// SprintKnown set means the ticket is in no sprint.
 type IssueSprint struct {
 	ID    int
 	Name  string
@@ -644,8 +639,6 @@ func (c *Client) MoveIssuesToSprint(ctx context.Context, sprintID int, issueKeys
 	return nil
 }
 
-// MoveIssuesToBacklog removes issues from every open sprint by moving them to
-// the board backlog.
 func (c *Client) MoveIssuesToBacklog(ctx context.Context, issueKeys []string) error {
 	keys := normalizedIssueKeys(issueKeys)
 	if len(keys) == 0 {
@@ -695,8 +688,7 @@ func (c *Client) GetIssue(ctx context.Context, key string) (IssueDetail, error) 
 
 	fields := c.issueDetailFields()
 	if c.rest != nil {
-		// The Sprint field ID is resolved once per client from field metadata;
-		// a failed lookup only hides the sprint instead of failing the ticket.
+		// A failed lookup hides the sprint instead of failing the ticket.
 		sprintFieldID, sprintErr := c.sprintFieldID(ctx)
 		if sprintErr == nil && sprintFieldID != "" {
 			fields = append(fields, sprintFieldID)
@@ -2083,8 +2075,7 @@ func parseTeam(raw json.RawMessage) (string, string) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", ""
 	}
-	// Atlassian Team fields carry id/name (or title); single-select option
-	// fields such as an "Assigned Team" list carry id/value.
+	// Single-select team fields such as Assigned Team carry the name in value.
 	var payload struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
@@ -2104,9 +2095,6 @@ func parseTeam(raw json.RawMessage) (string, string) {
 	return strings.TrimSpace(payload.ID), name
 }
 
-// parseIssueSprint picks the sprint to show from a ticket's Sprint field: the
-// active sprint, else the earliest future sprint, else the most recently
-// closed one. Jira lists sprints oldest first, so ties keep the later entry.
 func parseIssueSprint(raw json.RawMessage) IssueSprint {
 	if len(raw) == 0 || string(raw) == "null" {
 		return IssueSprint{}
@@ -2150,12 +2138,10 @@ func parseIssueSprint(raw json.RawMessage) IssueSprint {
 			best = index
 		case candidateRank < currentRank:
 		case candidateRank == 2:
-			// Earliest future sprint: the next one the ticket will be worked in.
 			if sprint.StartDate != "" && (current.StartDate == "" || sprint.StartDate < current.StartDate) {
 				best = index
 			}
 		default:
-			// Latest closed (or unknown-state) sprint wins.
 			if sprintFinished(sprint.CompleteDate, sprint.EndDate) >= sprintFinished(current.CompleteDate, current.EndDate) {
 				best = index
 			}

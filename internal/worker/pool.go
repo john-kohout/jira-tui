@@ -271,8 +271,6 @@ type GetStandupRequest struct {
 	Backlog bool
 }
 
-// MoveIssuesToSprintRequest moves issues into Sprint, or to the backlog
-// (out of every open sprint) when Backlog is set.
 type MoveIssuesToSprintRequest struct {
 	Sprint    jira.Sprint
 	Backlog   bool

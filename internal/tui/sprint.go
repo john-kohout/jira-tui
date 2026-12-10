@@ -21,8 +21,6 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 		m.detailNotice = "Select an issue before changing sprint."
 		return m, nil
 	}
-	// Sprints load on demand so the picker works from any view; the Backlog
-	// choice is always available while they load.
 	var cmd tea.Cmd
 	if len(m.sprintsForSprintAction()) == 0 {
 		m, cmd = m.loadPlanningMetadata()
@@ -46,9 +44,7 @@ func (m Model) startSprintPicker() (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// currentSprintChoiceIndex starts the picker on the ticket's current sprint,
-// or on the backlog when the ticket is in no open sprint. It returns -1 (no
-// selection) when the ticket's sprint is unknown or not among the choices.
+// -1 means no selection: the ticket's sprint is unknown or not listed.
 func (m Model) currentSprintChoiceIndex(choices []sprintChoice) int {
 	current, known := m.selectedIssueSprint()
 	if !known {

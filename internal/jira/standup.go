@@ -223,9 +223,6 @@ func (c *Client) flaggedFieldID(ctx context.Context) (string, error) {
 	return c.flaggedField, nil
 }
 
-// sprintFieldID finds Jira Software's Sprint custom field from field metadata
-// (schema custom type gh-sprint) instead of assuming one site's customfield
-// ID. An empty ID with a nil error means the site has no Sprint field.
 func (c *Client) sprintFieldID(ctx context.Context) (string, error) {
 	if err := c.loadFieldIDs(ctx); err != nil {
 		return "", err
@@ -235,9 +232,7 @@ func (c *Client) sprintFieldID(ctx context.Context) (string, error) {
 	return c.sprintField, nil
 }
 
-// loadFieldIDs reads the site's field list once per client and caches the
-// custom field IDs the TUI needs. A failed load is not cached, so the next
-// caller retries.
+// A failed load is not cached, so the next caller retries.
 func (c *Client) loadFieldIDs(ctx context.Context) error {
 	c.fieldMu.Lock()
 	defer c.fieldMu.Unlock()

@@ -268,8 +268,6 @@ func (m Model) handlePlanningSprintsResult(result worker.Result) (Model, tea.Cmd
 	m.planningSprintPages[boardID] = result.GetBoardSprints.Page
 	m.planningSprints[boardID] = result.GetBoardSprints.Page.Sprints
 	if m.sprintFocus && !m.sprintSubmitting {
-		// Sprints arrived while the picker was open: keep the cursor on the
-		// ticket's current sprint instead of whatever row shifted under it.
 		m.selectedSprint = m.currentSprintChoiceIndex(m.sprintChoices())
 	}
 	return m.startQueuedPlanningSprintLoads()
@@ -308,10 +306,8 @@ func (m Model) handleMoveIssuesToSprintResult(result worker.Result) (Model, tea.
 	return m.startDetailRequestForSelected()
 }
 
-// expireIssueDetail marks a ticket's cached detail stale so the next detail
-// request reloads it from Jira. Deleting only the in-memory copy is not enough:
-// the persisted view cache would hydrate the old, still-fresh detail back, and
-// the header would keep showing the sprint the ticket just left.
+// Deleting only the in-memory copy is not enough: the persisted view cache
+// would hydrate the stale detail back as fresh.
 func (m *Model) expireIssueDetail(key string) {
 	key = strings.TrimSpace(key)
 	if key == "" {

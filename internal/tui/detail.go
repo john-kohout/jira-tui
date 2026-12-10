@@ -799,11 +799,6 @@ func (m Model) renderDetailControlStrip(width int) string {
 	return firstLine + "\n" + secondLine
 }
 
-// detailSprintTeamParts renders the Sprint and Team header fields, which are
-// edited like Status, Priority, and Assignee. Sprint shows once the Sprint
-// field was fetched with the ticket, or while it is focused; Team shows only
-// when a default team field is configured. editMarker is appended to each
-// value ("▾" in the control strip).
 func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, editMarker string) []string {
 	if !hasDetail {
 		return nil

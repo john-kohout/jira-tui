@@ -322,10 +322,6 @@ func TestFocusedTeamFieldOpensTeamEditorAndPatchesHeader(t *testing.T) {
 	}
 }
 
-// A sprint move must reload the ticket even when its detail was fetched
-// moments ago and also sits in the persisted view cache. Before the fix the
-// handler dropped only the in-memory copy, the persisted copy hydrated back as
-// fresh, no reload was sent, and the header kept the old sprint.
 func TestSprintMoveReloadsDetailEvenWhenPersistedCopyIsFresh(t *testing.T) {
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.sqlite"))
 	if err != nil {
