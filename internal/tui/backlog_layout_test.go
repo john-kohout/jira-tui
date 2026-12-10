@@ -279,14 +279,14 @@ func TestSwitchingToBacklogReloadsAViewCappedAtTheListLimit(t *testing.T) {
 		t.Fatalf("planning limit = %d, want the list cap", model.activeIssueSearchLimit())
 	}
 	model.issuesCappedAt = maxIssues
-	before := model.activeRequestID
+	before := model.nextRequestID
 
 	model = pressBacklogKey(t, model, "L")
 	if model.issueLayout != issueLayoutBacklog || model.activeIssueSearchLimit() != backlogMaxIssues {
 		t.Fatalf("layout = %v limit = %d", model.issueLayout, model.activeIssueSearchLimit())
 	}
-	if model.activeRequestID == before || !model.refreshing {
-		t.Fatalf("activeRequestID = %d (was %d) refreshing = %v, want a reload", model.activeRequestID, before, model.refreshing)
+	if model.nextRequestID == before || !model.refreshing {
+		t.Fatalf("nextRequestID = %d (was %d) refreshing = %v, want a reload", model.nextRequestID, before, model.refreshing)
 	}
 	if model.activeIssueViewCacheKey(model.jql) == activeIssueViewCacheKey(model.jql, false) {
 		t.Fatal("the 500-issue load must not share the 50-issue cache entry")
@@ -310,14 +310,14 @@ func TestSwitchingToBacklogAfterRestartReloadsTheDiskCachedListView(t *testing.T
 	if len(model.issues) != 1 || model.refreshing {
 		t.Fatalf("issues = %d refreshing = %v, want the fresh disk record hydrated", len(model.issues), model.refreshing)
 	}
-	before := model.activeRequestID
+	before := model.nextRequestID
 
 	model = pressBacklogKey(t, model, "L")
 	model = pressBacklogKey(t, model, "L")
 	if model.issueLayout != issueLayoutBacklog {
 		t.Fatalf("layout = %v", model.issueLayout)
 	}
-	if model.activeRequestID == before {
+	if model.nextRequestID == before {
 		t.Fatal("entering Backlog must load the 500-issue view, not reuse the 50-issue record")
 	}
 }
@@ -497,7 +497,7 @@ func TestListSearchInFlightDoesNotReplaceTheBacklogView(t *testing.T) {
 	model.cacheActiveIssueView(model.jql, backlogIssues, time.Now())
 	model.issueLayout = issueLayoutPlanning
 	model, _ = model.startRefresh()
-	listRequest := model.activeRequestID
+	listRequest := model.nextRequestID
 
 	model = pressBacklogKey(t, model, "L")
 	if model.issueLayout != issueLayoutBacklog || len(model.issues) != len(backlogIssues) {
@@ -507,7 +507,6 @@ func TestListSearchInFlightDoesNotReplaceTheBacklogView(t *testing.T) {
 		ID:   listRequest,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
-			Query:    model.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "SERV-1", Summary: "From the 50-issue search"}},
 			SyncedAt: time.Now(),
 			CappedAt: maxIssues,
@@ -527,20 +526,19 @@ func TestListSearchInFlightDoesNotReplaceTheBacklogView(t *testing.T) {
 func TestBacklogSearchInFlightIsReissuedWhenLeavingBacklog(t *testing.T) {
 	model := newBacklogTestModel(t)
 	model, _ = model.startRefresh()
-	backlogRequest := model.activeRequestID
+	backlogRequest := model.nextRequestID
 
 	model = pressBacklogKey(t, model, "L")
 	if model.issueLayout != issueLayoutTable {
 		t.Fatalf("layout = %v", model.issueLayout)
 	}
-	if model.activeRequestID == backlogRequest || !model.refreshing {
-		t.Fatalf("activeRequestID = %d (was %d) refreshing = %v, want a list-limit search", model.activeRequestID, backlogRequest, model.refreshing)
+	if model.nextRequestID == backlogRequest || !model.refreshing {
+		t.Fatalf("nextRequestID = %d (was %d) refreshing = %v, want a list-limit search", model.nextRequestID, backlogRequest, model.refreshing)
 	}
 	updated, _ := model.Update(workerResultMsg{result: worker.Result{
 		ID:   backlogRequest,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
-			Query:    model.activeIssueSearchRequest(),
 			Issues:   []jira.Issue{{Key: "SERV-1"}},
 			SyncedAt: time.Now(),
 			CappedAt: backlogMaxIssues,

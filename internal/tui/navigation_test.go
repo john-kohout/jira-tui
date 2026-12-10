@@ -20,6 +20,15 @@ func issueKeysForTest(issues []jira.Issue) []string {
 	return keys
 }
 
+func cachedIssueKeysForTest(t *testing.T, model Model, viewKey string) []string {
+	t.Helper()
+	item := model.activeViewCache.Get(viewKey)
+	if item == nil {
+		t.Fatalf("no cache record for %q", viewKey)
+	}
+	return issueKeysForTest(item.Value().Issues)
+}
+
 func expectNoEventsForTest(t *testing.T, received <-chan events.Event) {
 	t.Helper()
 	select {
@@ -29,7 +38,8 @@ func expectNoEventsForTest(t *testing.T, received <-chan events.Event) {
 	}
 }
 
-func TestSwitchingToFreshCachedViewDropsInFlightSearchFromPreviousView(t *testing.T) {
+func TestSwitchingToFreshCachedViewKeepsInFlightSearchWithItsOwnView(t *testing.T) {
+	const namespace = "https://example.atlassian.net"
 	now := time.Date(2026, 12, 10, 11, 21, 24, 0, time.UTC)
 	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
 	defer func() { _ = stream.Close() }()
@@ -39,6 +49,7 @@ func TestSwitchingToFreshCachedViewDropsInFlightSearchFromPreviousView(t *testin
 	if err != nil {
 		t.Fatalf("Subscribe() error = %v", err)
 	}
+	store := newFakeActiveViewStore()
 	views := []config.IssueView{
 		{Name: "Assigned in Current Sprint", JQL: "project = SERV AND assignee = currentUser() AND sprint in openSprints()"},
 		{Name: "Epics", JQL: "project = SERV AND issuetype = Epic", IncludeChildren: true},
@@ -47,37 +58,35 @@ func TestSwitchingToFreshCachedViewDropsInFlightSearchFromPreviousView(t *testin
 		&fakeIssueSearcher{},
 		"",
 		WithViews(views, "Assigned in Current Sprint"),
+		WithActiveViewStore(store, namespace),
 		WithEventStream(stream),
 		WithNow(func() time.Time { return now }),
 	)
 	defer model.workers.Stop()
-	mineJQL := model.jql
+	mineKey := model.activeIssueViewCacheKey(model.jql)
 	mineIssues := []jira.Issue{{Key: "SERV-18729", Summary: "Mine"}}
 	model.loading = false
 	model.issues = mineIssues
-	model.cacheActiveIssueView(mineJQL, mineIssues, now)
+	model.cacheActiveIssueView(model.jql, mineIssues, now)
 
 	model, _ = model.switchView(1)
-	epicsRequest := model.activeRequestID
-	epicsQuery := model.activeIssueSearchRequest()
-	if !model.loading {
-		t.Fatal("switching to the uncached Epics view should start a search")
+	epicsKey := model.activeIssueViewCacheKey(model.jql)
+	epicsRequest := model.nextRequestID
+	if !model.loading || model.issueSearches[epicsRequest] != epicsKey {
+		t.Fatalf("loading = %v owner = %q, want an Epics search in flight", model.loading, model.issueSearches[epicsRequest])
 	}
 
 	model, _ = model.switchView(-1)
-	if model.jql != mineJQL || model.loading || model.refreshing {
-		t.Fatalf("jql = %q loading = %v refreshing = %v, want the fresh cached mine view", model.jql, model.loading, model.refreshing)
-	}
-	if model.activeRequestID == epicsRequest {
-		t.Fatal("the Epics search is still the active request after switching to a fresh cached view")
+	if model.activeIssueViewCacheKey(model.jql) != mineKey || model.loading || model.refreshing {
+		t.Fatalf("loading = %v refreshing = %v, want the fresh cached mine view", model.loading, model.refreshing)
 	}
 
+	epicsIssues := []jira.Issue{{Key: "SERV-18877"}, {Key: "SERV-5381"}, {Key: "OG-19933", ParentKey: "SERV-5381"}}
 	updated, _ := model.Update(workerResultMsg{result: worker.Result{
 		ID:   epicsRequest,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
-			Query:    epicsQuery,
-			Issues:   []jira.Issue{{Key: "SERV-18877"}, {Key: "SERV-5381"}, {Key: "OG-19933", ParentKey: "SERV-5381"}},
+			Issues:   epicsIssues,
 			SyncedAt: now.Add(4 * time.Second),
 		},
 	}})
@@ -86,38 +95,50 @@ func TestSwitchingToFreshCachedViewDropsInFlightSearchFromPreviousView(t *testin
 	if got := issueKeysForTest(model.issues); !reflect.DeepEqual(got, []string{"SERV-18729"}) {
 		t.Fatalf("issues = %v, want the mine view's list", got)
 	}
-	record, ok := model.cachedActiveIssueView(mineJQL)
-	if !ok {
-		t.Fatal("mine view cache record missing")
-	}
-	if got := issueKeysForTest(record.Issues); !reflect.DeepEqual(got, []string{"SERV-18729"}) {
+	if got := cachedIssueKeysForTest(t, model, mineKey); !reflect.DeepEqual(got, []string{"SERV-18729"}) {
 		t.Fatalf("cached mine issues = %v, want the mine view's list", got)
 	}
+	if got := cachedIssueKeysForTest(t, model, epicsKey); !reflect.DeepEqual(got, issueKeysForTest(epicsIssues)) {
+		t.Fatalf("cached Epics issues = %v, want the late Epics result", got)
+	}
+	if store.put.CacheKey != epicsKey || !reflect.DeepEqual(issueKeysForTest(store.put.Issues), issueKeysForTest(epicsIssues)) {
+		t.Fatalf("persisted %q with %v, want the Epics result under the Epics key", store.put.CacheKey, issueKeysForTest(store.put.Issues))
+	}
 	expectNoEventsForTest(t, received)
+
+	searches := len(model.issueSearches)
+	model, _ = model.switchView(1)
+	if got := issueKeysForTest(model.issues); !reflect.DeepEqual(got, issueKeysForTest(epicsIssues)) {
+		t.Fatalf("issues after switching back = %v, want the stored Epics result", got)
+	}
+	if len(model.issueSearches) != searches || model.loading || model.refreshing {
+		t.Fatalf("searches = %d (was %d) loading = %v refreshing = %v, want the Epics list shown without a new search", len(model.issueSearches), searches, model.loading, model.refreshing)
+	}
 }
 
-func TestSearchResultForAnotherQueryIsDropped(t *testing.T) {
-	model := NewModel(&fakeIssueSearcher{}, "project = ABC")
+func TestSearchErrorForAnotherViewDoesNotReachTheActiveView(t *testing.T) {
+	now := time.Date(2026, 12, 10, 11, 21, 24, 0, time.UTC)
+	views := []config.IssueView{
+		{Name: "Mine", JQL: "project = SERV AND assignee = currentUser()"},
+		{Name: "Epics", JQL: "project = SERV AND issuetype = Epic", IncludeChildren: true},
+	}
+	model := NewModel(&fakeIssueSearcher{}, "", WithViews(views, "Mine"), WithNow(func() time.Time { return now }))
 	defer model.workers.Stop()
-	model.loading = true
-	model.activeRequestID = 7
-	otherQuery := model.activeIssueSearchRequest()
-	otherQuery.IncludeChildren = true
+	model.loading = false
+	model.issues = []jira.Issue{{Key: "SERV-1"}}
+	model.cacheActiveIssueView(model.jql, model.issues, now)
+	model, _ = model.switchView(1)
+	epicsRequest := model.nextRequestID
+	model, _ = model.switchView(-1)
 
 	updated, _ := model.Update(workerResultMsg{result: worker.Result{
-		ID:   7,
+		ID:   epicsRequest,
 		Kind: worker.KindSearchIssues,
-		SearchIssues: &worker.SearchIssuesResult{
-			Query:  otherQuery,
-			Issues: []jira.Issue{{Key: "ABC-1"}},
-		},
+		Err:  worker.ErrQueueFull,
 	}})
 	model = updated.(Model)
 
-	if len(model.issues) != 0 || model.loading {
-		t.Fatalf("issues = %v loading = %v, want a result for another query dropped", issueKeysForTest(model.issues), model.loading)
-	}
-	if _, ok := model.cachedActiveIssueView(model.jql); ok {
-		t.Fatal("a result for another query was cached under the active view")
+	if model.err != nil || model.viewStale {
+		t.Fatalf("err = %v viewStale = %v, want the Epics error kept off the Mine view", model.err, model.viewStale)
 	}
 }

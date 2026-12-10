@@ -13,14 +13,17 @@ import (
 
 func (m Model) submitIssueSearch(requestID int, priority worker.Priority) tea.Cmd {
 	return func() tea.Msg {
-		query := m.activeIssueSearchRequest()
 		err := m.workers.Submit(worker.Request{
-			ID:           requestID,
-			Kind:         worker.KindSearchIssues,
-			Timeout:      m.requestTimeout,
-			Priority:     priority,
-			CoalesceKey:  "search:" + m.activeIssueViewCacheKey(m.jql),
-			SearchIssues: &query,
+			ID:          requestID,
+			Kind:        worker.KindSearchIssues,
+			Timeout:     m.requestTimeout,
+			Priority:    priority,
+			CoalesceKey: "search:" + m.activeIssueViewCacheKey(m.jql),
+			SearchIssues: &worker.SearchIssuesRequest{
+				JQL:             m.jql,
+				MaxResults:      m.activeIssueSearchLimit(),
+				IncludeChildren: m.activeViewIncludeChildren(),
+			},
 		})
 		if err != nil {
 			return workerResultMsg{

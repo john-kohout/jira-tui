@@ -60,23 +60,9 @@ func activeIssueViewCacheKey(jql string, includeChildren bool) string {
 }
 
 func (m Model) activeIssueViewCacheKey(jql string) string {
-	query := m.activeIssueSearchRequest()
-	query.JQL = jql
-	return issueSearchCacheKey(query)
-}
-
-func (m Model) activeIssueSearchRequest() worker.SearchIssuesRequest {
-	return worker.SearchIssuesRequest{
-		JQL:             m.jql,
-		MaxResults:      m.activeIssueSearchLimit(),
-		IncludeChildren: m.activeViewIncludeChildren(),
-	}
-}
-
-func issueSearchCacheKey(query worker.SearchIssuesRequest) string {
-	key := activeIssueViewCacheKey(query.JQL, query.IncludeChildren)
-	if query.MaxResults != maxIssues {
-		key += "\x00limit=" + strconv.Itoa(query.MaxResults)
+	key := activeIssueViewCacheKey(jql, m.activeViewIncludeChildren())
+	if limit := m.activeIssueSearchLimit(); limit != maxIssues {
+		key += "\x00limit=" + strconv.Itoa(limit)
 	}
 	return key
 }
@@ -108,6 +94,10 @@ func (m Model) activeIssueViewCacheDisplayable(record issueViewCacheRecord) bool
 }
 
 func (m *Model) cacheActiveIssueView(jql string, issues []jira.Issue, syncedAt time.Time) {
+	m.cacheIssueView(m.activeIssueViewCacheKey(jql), issues, syncedAt, m.issuesCappedAt)
+}
+
+func (m *Model) cacheIssueView(key string, issues []jira.Issue, syncedAt time.Time, cappedAt int) {
 	if m.activeViewCache == nil {
 		return
 	}
@@ -122,17 +112,16 @@ func (m *Model) cacheActiveIssueView(jql string, issues []jira.Issue, syncedAt t
 		Issues:    append([]jira.Issue(nil), issues...),
 		SyncedAt:  syncedAt,
 		FreshTill: syncedAt.Add(activeViewCacheTTL),
-		CappedAt:  m.issuesCappedAt,
+		CappedAt:  cappedAt,
 	}
-	m.activeViewCache.Set(m.activeIssueViewCacheKey(jql), record, ttlcache.DefaultTTL)
-	m.persistActiveIssueView(jql, record)
+	m.activeViewCache.Set(key, record, ttlcache.DefaultTTL)
+	m.persistIssueView(key, record)
 }
 
-func (m *Model) markActiveIssueViewCacheError(jql string, err error) {
+func (m *Model) markIssueViewCacheError(key string, err error) {
 	if m.activeViewCache == nil || err == nil {
 		return
 	}
-	key := m.activeIssueViewCacheKey(jql)
 	item := m.activeViewCache.Get(key)
 	if item == nil {
 		return
@@ -244,13 +233,13 @@ func (m Model) activeViewCacheDiagnosticDetail(record issueViewCacheRecord, refr
 	}, " ")
 }
 
-func (m Model) persistActiveIssueView(jql string, record issueViewCacheRecord) {
+func (m Model) persistIssueView(key string, record issueViewCacheRecord) {
 	if m.activeViewStore == nil || strings.TrimSpace(m.activeViewNamespace) == "" {
 		return
 	}
 	_ = m.activeViewStore.PutActiveView(context.Background(), cache.ActiveViewRecord{
 		Namespace: m.activeViewNamespace,
-		CacheKey:  m.activeIssueViewCacheKey(jql),
+		CacheKey:  key,
 		Issues:    append([]jira.Issue(nil), record.Issues...),
 		SyncedAt:  record.SyncedAt,
 		FreshTill: record.FreshTill,

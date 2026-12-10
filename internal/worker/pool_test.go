@@ -45,24 +45,6 @@ func TestPoolSearchIssuesSuccess(t *testing.T) {
 	}
 }
 
-func TestPoolSearchIssuesEchoesItsQuery(t *testing.T) {
-	pool := NewPool(&fakeIssueSearcher{issues: []jira.Issue{{Key: "ABC-1"}}}, WithWorkerCount(1), WithQueueSize(1))
-	defer pool.Stop()
-
-	query := SearchIssuesRequest{JQL: "project = ABC AND issuetype = Epic", MaxResults: 500, IncludeChildren: true}
-	if err := pool.Submit(Request{ID: 7, Kind: KindSearchIssues, SearchIssues: &query}); err != nil {
-		t.Fatalf("Submit() error = %v", err)
-	}
-
-	result := readResult(t, pool)
-	if result.Err != nil {
-		t.Fatalf("Err = %v", result.Err)
-	}
-	if result.SearchIssues.Query != query {
-		t.Fatalf("Query = %#v, want %#v", result.SearchIssues.Query, query)
-	}
-}
-
 func TestPoolGetCurrentUserSuccess(t *testing.T) {
 	pool := NewPool(&fakeIssueSearcher{
 		currentUser: jira.User{AccountID: "account-123", DisplayName: "Person Example"},

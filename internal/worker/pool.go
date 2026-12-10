@@ -410,9 +410,6 @@ type Result struct {
 }
 
 type SearchIssuesResult struct {
-	// Query is the request this result answers, so the caller can tell
-	// which view's search it belongs to.
-	Query    SearchIssuesRequest
 	Issues   []jira.Issue
 	SyncedAt time.Time
 	// CappedAt is the MaxResults the search stopped at, or 0 when the JQL
@@ -2186,7 +2183,6 @@ func (p *Pool) handleSearchIssues(request Request) Result {
 		ID:   request.ID,
 		Kind: request.Kind,
 		SearchIssues: &SearchIssuesResult{
-			Query:    *request.SearchIssues,
 			Issues:   issues,
 			SyncedAt: time.Now(),
 			CappedAt: cappedAt,

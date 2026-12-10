@@ -49,7 +49,7 @@ func TestQueryModalAppliesDirectJQLWithExplicitSave(t *testing.T) {
 	model.collapsedIssueKeys = map[string]bool{"ABC-1": true}
 	model.startQueryModal()
 	model.setQueryJQLDraft("project = XYZ AND status = \"In Progress\" ORDER BY updated DESC")
-	requestID := model.activeRequestID
+	requestID := model.nextRequestID
 
 	updated, cmd := model.Update(tea.KeyPressMsg(tea.Key{Text: "ctrl+s"}))
 	next := updated.(Model)
@@ -72,12 +72,12 @@ func TestQueryModalAppliesDirectJQLWithExplicitSave(t *testing.T) {
 	if len(next.collapsedIssueKeys) != 0 {
 		t.Fatalf("collapsedIssueKeys should reset, got %#v", next.collapsedIssueKeys)
 	}
-	if !next.loading || next.activeRequestID <= requestID {
-		t.Fatalf("expected loading with newer request, loading=%v activeRequestID=%d previous=%d", next.loading, next.activeRequestID, requestID)
+	if !next.loading || next.nextRequestID <= requestID {
+		t.Fatalf("expected loading with newer request, loading=%v nextRequestID=%d previous=%d", next.loading, next.nextRequestID, requestID)
 	}
 }
 
-func TestApplyingFreshCachedJQLDropsInFlightSearchFromPreviousQuery(t *testing.T) {
+func TestApplyingFreshCachedJQLKeepsInFlightSearchWithItsOwnQuery(t *testing.T) {
 	now := time.Date(2026, 12, 10, 11, 21, 24, 0, time.UTC)
 	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
 	defer func() { _ = stream.Close() }()
@@ -97,26 +97,20 @@ func TestApplyingFreshCachedJQLDropsInFlightSearchFromPreviousQuery(t *testing.T
 	model.loading = false
 	model.mode = modeTable
 	model.issues = []jira.Issue{{Key: "ABC-1"}}
-	cachedJQL := "project = XYZ"
-	cachedIssues := []jira.Issue{{Key: "XYZ-1"}}
-	model.cacheActiveIssueView(cachedJQL, cachedIssues, now)
+	previousKey := model.activeIssueViewCacheKey(model.jql)
 	model, _ = model.startRefresh()
-	inFlightRequest := model.activeRequestID
-	inFlightQuery := model.activeIssueSearchRequest()
+	previousRequest := model.nextRequestID
+	model.cacheActiveIssueView("project = XYZ", []jira.Issue{{Key: "XYZ-1"}}, now)
 
-	model, _ = model.applyQueryJQL(cachedJQL)
+	model, _ = model.applyQueryJQL("project = XYZ")
 	if model.loading || model.refreshing {
 		t.Fatalf("loading = %v refreshing = %v, want the fresh cached query", model.loading, model.refreshing)
 	}
-	if model.activeRequestID == inFlightRequest {
-		t.Fatal("the previous search is still the active request after applying a fresh cached query")
-	}
 
 	updated, _ := model.Update(workerResultMsg{result: worker.Result{
-		ID:   inFlightRequest,
+		ID:   previousRequest,
 		Kind: worker.KindSearchIssues,
 		SearchIssues: &worker.SearchIssuesResult{
-			Query:    inFlightQuery,
 			Issues:   []jira.Issue{{Key: "ABC-1"}, {Key: "ABC-2"}},
 			SyncedAt: now.Add(time.Second),
 		},
@@ -126,9 +120,11 @@ func TestApplyingFreshCachedJQLDropsInFlightSearchFromPreviousQuery(t *testing.T
 	if got := issueKeysForTest(model.issues); !reflect.DeepEqual(got, []string{"XYZ-1"}) {
 		t.Fatalf("issues = %v, want the cached query's list", got)
 	}
-	record, ok := model.cachedActiveIssueView(cachedJQL)
-	if !ok || !reflect.DeepEqual(issueKeysForTest(record.Issues), []string{"XYZ-1"}) {
-		t.Fatalf("cached query record = %v (ok %v), want it unchanged", issueKeysForTest(record.Issues), ok)
+	if got := cachedIssueKeysForTest(t, model, model.activeIssueViewCacheKey("project = XYZ")); !reflect.DeepEqual(got, []string{"XYZ-1"}) {
+		t.Fatalf("cached XYZ issues = %v, want them unchanged", got)
+	}
+	if got := cachedIssueKeysForTest(t, model, previousKey); !reflect.DeepEqual(got, []string{"ABC-1", "ABC-2"}) {
+		t.Fatalf("cached ABC issues = %v, want the late result stored under its own query", got)
 	}
 	expectNoEventsForTest(t, received)
 }

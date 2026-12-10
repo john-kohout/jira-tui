@@ -607,7 +607,7 @@ type remainingState struct {
 	workerCount                       int
 	queueSize                         int
 	nextRequestID                     int
-	activeRequestID                   int
+	issueSearches                     map[int]string
 	theme                             ui.Theme
 	symbolMode                        issueSymbolMode
 	skinSymbols                       issueSymbols
@@ -911,7 +911,6 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 			workerCount:           defaultWorkerCount,
 			queueSize:             defaultQueueSize,
 			nextRequestID:         initialRequestID,
-			activeRequestID:       initialRequestID,
 			theme:                 ui.NewTheme(config.DefaultTheme()),
 			symbolMode:            symbolModeAuto,
 			skinSymbols:           issueSymbolsFromConfig(config.DefaultTheme().Symbols),
@@ -935,6 +934,7 @@ func NewModel(client worker.JiraClient, jql string, options ...Option) Model {
 		option(&model)
 	}
 	model.hydrateActiveIssueView()
+	model.issueSearches = map[int]string{initialRequestID: model.activeIssueViewCacheKey(model.jql)}
 	model.workers = worker.NewPool(
 		client,
 		worker.WithWorkerCount(model.workerCount),
@@ -959,7 +959,7 @@ func (m Model) Init() tea.Cmd {
 		if len(m.issues) > 0 && !m.loading {
 			priority = worker.PriorityBackground
 		}
-		cmds = append(cmds, m.submitIssueSearch(m.activeRequestID, priority))
+		cmds = append(cmds, m.submitIssueSearch(initialRequestID, priority))
 	}
 	if next, planningCmd := m.startPlanningMetadataLoad(); planningCmd != nil {
 		m = next
@@ -1797,11 +1797,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				searchInFlight := m.loading || m.refreshing
 				m.cycleIssueLayoutMode()
 				if m.activeIssueSearchLimit() != previousLimit {
-					if searchInFlight {
-						// A search sent under the old limit would otherwise land
-						// in this layout and be cached under its key.
-						m.retireIssueSearch()
-					}
 					if searchInFlight || m.issueLayout == issueLayoutBacklog {
 						return m.startRefreshWithCache(true, worker.PriorityForeground)
 					}

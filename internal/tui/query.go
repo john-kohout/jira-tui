@@ -233,15 +233,13 @@ func (m Model) applyQueryJQLWithHistory(jql string, source cache.QueryHistorySou
 		m.applyActiveIssueView(record, !fresh)
 		if fresh {
 			m.detailNotice = "Loaded cached JQL query."
-			m.retireIssueSearch()
 			return m, nil
 		}
 	}
-	m.nextRequestID++
-	m.activeRequestID = m.nextRequestID
+	requestID := m.beginIssueSearch()
 	m.loading = true
 	m.refreshing = false
-	return m, m.submitIssueSearch(m.activeRequestID, worker.PriorityForeground)
+	return m, m.submitIssueSearch(requestID, worker.PriorityForeground)
 }
 
 func (m Model) queryJQLValue() string {

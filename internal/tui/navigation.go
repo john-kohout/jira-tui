@@ -26,7 +26,6 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 			m.applyActiveIssueView(record, !fresh)
 			if fresh {
 				m.recordDiagnosticEvent(diagnosticKindCache, "active_view", "hit", m.activeViewName())
-				m.retireIssueSearch()
 				return m, nil
 			}
 			m.recordDiagnosticEvent(diagnosticKindCache, "active_view", "stale", m.activeViewName())
@@ -38,8 +37,7 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 		m.applyActiveIssueView(record, !fresh)
 		m.recordDiagnosticEvent(diagnosticKindCache, "active_view", "refresh", m.activeViewName())
 	}
-	m.nextRequestID++
-	m.activeRequestID = m.nextRequestID
+	requestID := m.beginIssueSearch()
 	m.expandLoading = false
 	m.expandRequestKey = ""
 	if len(m.issues) == 0 {
@@ -47,7 +45,7 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 	} else {
 		m.refreshing = true
 	}
-	cmds := []tea.Cmd{m.submitIssueSearch(m.activeRequestID, priority)}
+	cmds := []tea.Cmd{m.submitIssueSearch(requestID, priority)}
 	if next, planningCmd := m.startPlanningMetadataLoad(); planningCmd != nil {
 		m = next
 		cmds = append(cmds, planningCmd)
@@ -55,11 +53,16 @@ func (m Model) startRefreshWithCache(useCache bool, priority worker.Priority) (M
 	return m, tea.Batch(cmds...)
 }
 
-func (m *Model) retireIssueSearch() {
+// beginIssueSearch allocates a search request ID and records the view cache
+// key that owns its result, so the result is stored under that view even if
+// another view is on screen when it arrives.
+func (m *Model) beginIssueSearch() int {
 	m.nextRequestID++
-	m.activeRequestID = m.nextRequestID
-	m.loading = false
-	m.refreshing = false
+	if m.issueSearches == nil {
+		m.issueSearches = make(map[int]string)
+	}
+	m.issueSearches[m.nextRequestID] = m.activeIssueViewCacheKey(m.jql)
+	return m.nextRequestID
 }
 
 func (m Model) startPlanningMetadataLoad() (Model, tea.Cmd) {
