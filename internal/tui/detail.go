@@ -731,7 +731,9 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown"), m.priorityFocus || m.detailFieldFocused("priority")),
 		m.detailMetaPart("Updated", updated),
 	}
-	parts = append(parts, m.detailSprintTeamParts(detail, hasDetail, "")...)
+	for _, part := range m.detailSprintTeamParts(detail, hasDetail, "") {
+		parts = append(parts, part.text)
+	}
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
 		parts = append(parts, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
 	}
@@ -746,75 +748,128 @@ func (m Model) renderDetailHeaderMeta(width int) string {
 	return ""
 }
 
+// detailStripPart is one rendered header entry; field is the editable field ID or empty.
+type detailStripPart struct {
+	field string
+	text  string
+}
+
+type detailFieldCell struct {
+	field string
+	start int
+	end   int
+}
+
+const detailStripSeparatorWidth = 3
+
 func (m Model) renderDetailControlStrip(width int) string {
+	separator := m.theme.Muted.Render(strings.Repeat(" ", detailStripSeparatorWidth))
+	var lines []string
+	for _, row := range m.detailControlStripRows(width) {
+		texts := make([]string, len(row))
+		for i, part := range row {
+			texts[i] = part.text
+		}
+		lines = append(lines, strings.Join(texts, separator))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// detailControlStripRows lays out the header lines; rendering and field-row
+// navigation both use it so arrow keys follow what is on screen.
+func (m Model) detailControlStripRows(width int) [][]detailStripPart {
 	selected, ok := m.selectedIssue()
 	if !ok {
-		return ""
+		return nil
 	}
 	detail, hasDetail := m.details[selected.Key]
 	display := m.displayIssueForDetail(selected, detail, hasDetail)
-	primary := []string{
-		m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.transitionFocus || m.detailFieldFocused("status")),
-		m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.priorityFocus || m.detailFieldFocused("priority")),
-		m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.assigneeFocus || m.detailFieldFocused("assignee")),
+	primary := []detailStripPart{
+		{"status", m.detailMetaPartWithStyle("Status", displayValue(display.Status, "Unknown")+" ▾", m.transitionFocus || m.detailFieldFocused("status"))},
+		{"priority", m.detailMetaPartWithStyle("Priority", displayValue(display.Priority, "Unknown")+" ▾", m.priorityFocus || m.detailFieldFocused("priority"))},
+		{"assignee", m.detailMetaPartWithStyle("Assignee", shortName(displayValue(display.Assignee, "Unassigned"))+" ▾", m.assigneeFocus || m.detailFieldFocused("assignee"))},
 	}
-	secondary := []string{}
+	var secondary []detailStripPart
 	if hasDetail {
-		secondary = append(secondary, m.detailMetaPart("Updated", formatTime(detail.Updated)))
+		secondary = append(secondary, detailStripPart{"", m.detailMetaPart("Updated", formatTime(detail.Updated))})
 	}
 	secondary = append(secondary, m.detailSprintTeamParts(detail, hasDetail, " ▾")...)
 	if hasDetail && strings.TrimSpace(detail.Reporter) != "" && detail.Reporter != "Unknown" {
-		secondary = append(secondary, m.detailMetaPart("Reporter", shortName(detail.Reporter)))
+		secondary = append(secondary, detailStripPart{"", m.detailMetaPart("Reporter", shortName(detail.Reporter))})
 	}
-	separator := m.theme.Muted.Render("   ")
-	firstLine := strings.Join(primary, separator)
-	if lipgloss.Width(firstLine) > width {
-		for len(primary) > 0 {
-			line := strings.Join(primary, separator)
-			if lipgloss.Width(line) <= width {
-				firstLine = line
-				break
-			}
-			primary = primary[:len(primary)-1]
-		}
-		if lipgloss.Width(firstLine) > width {
-			return ""
-		}
+	primary = fitDetailStripRow(primary, width)
+	if len(primary) == 0 {
+		return nil
 	}
-	if len(secondary) == 0 {
-		return firstLine
+	rows := [][]detailStripPart{primary}
+	if secondary = fitDetailStripRow(secondary, width); len(secondary) > 0 {
+		rows = append(rows, secondary)
 	}
-	secondLine := strings.Join(secondary, separator)
-	for len(secondary) > 0 {
-		line := strings.Join(secondary, separator)
-		if lipgloss.Width(line) <= width {
-			secondLine = line
-			break
-		}
-		secondary = secondary[:len(secondary)-1]
-	}
-	if lipgloss.Width(secondLine) > width {
-		return firstLine
-	}
-	return firstLine + "\n" + secondLine
+	return rows
 }
 
-func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, editMarker string) []string {
+func fitDetailStripRow(parts []detailStripPart, width int) []detailStripPart {
+	for len(parts) > 0 && detailStripRowWidth(parts) > width {
+		parts = parts[:len(parts)-1]
+	}
+	return parts
+}
+
+func detailStripRowWidth(parts []detailStripPart) int {
+	total := 0
+	for i, part := range parts {
+		if i > 0 {
+			total += detailStripSeparatorWidth
+		}
+		total += lipgloss.Width(part.text)
+	}
+	return total
+}
+
+// detailFieldGrid returns the editable fields of each rendered header line, in
+// on-screen order with their columns; lines without editable fields are omitted.
+func (m Model) detailFieldGrid() [][]detailFieldCell {
+	var grid [][]detailFieldCell
+	for _, row := range m.detailControlStripRows(m.detailHeaderWidth()) {
+		var cells []detailFieldCell
+		column := 0
+		for i, part := range row {
+			if i > 0 {
+				column += detailStripSeparatorWidth
+			}
+			width := lipgloss.Width(part.text)
+			if part.field != "" {
+				cells = append(cells, detailFieldCell{field: part.field, start: column, end: column + width})
+			}
+			column += width
+		}
+		if len(cells) > 0 {
+			grid = append(grid, cells)
+		}
+	}
+	return grid
+}
+
+func (m Model) detailHeaderWidth() int {
+	return max(32, m.browserLayout(m.width).contentWidth-4)
+}
+
+func (m Model) detailSprintTeamParts(detail jira.IssueDetail, hasDetail bool, editMarker string) []detailStripPart {
 	if !hasDetail {
 		return nil
 	}
 	sprintFocused := m.sprintFocus || m.detailFieldFocused("sprint")
-	var parts []string
-	if detail.SprintKnown || sprintFocused {
+	var parts []detailStripPart
+	if detail.SprintKnown || sprintFocused || m.fieldsFocus {
 		label := "Unknown"
 		if detail.SprintKnown {
 			label = detailSprintLabel(detail.Sprint)
 		}
-		parts = append(parts, m.detailMetaPartWithStyle("Sprint", label+editMarker, sprintFocused))
+		parts = append(parts, detailStripPart{"sprint", m.detailMetaPartWithStyle("Sprint", label+editMarker, sprintFocused)})
 	}
 	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
 		teamFocused := (m.genericFieldFocus && m.genericFieldEditingID == m.defaultTeamFieldID) || m.detailFieldFocused("team")
-		parts = append(parts, m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, teamFocused))
+		parts = append(parts, detailStripPart{"team", m.detailMetaPartWithStyle("Team", m.detailTeamLabel(detail)+editMarker, teamFocused)})
 	}
 	return parts
 }
@@ -3239,7 +3294,7 @@ func (m Model) currentDetailLinks() []detailLink {
 	return detailLinks(detail)
 }
 
-// detailFields lists the field row in order; Team only when a team field is configured.
+// detailFields lists the editable header fields; Team only when a team field is configured.
 func (m Model) detailFields() []string {
 	fields := []string{"status", "priority", "assignee", "sprint"}
 	if strings.TrimSpace(m.defaultTeamFieldID) != "" {
@@ -3253,9 +3308,68 @@ func (m Model) selectedDetailFieldID() string {
 	return fields[clamp(m.selectedDetailField, 0, len(fields)-1)]
 }
 
+func (m *Model) selectDetailField(id string) {
+	for index, field := range m.detailFields() {
+		if field == id {
+			m.selectedDetailField = index
+			return
+		}
+	}
+}
+
+// detailFieldPosition locates the selected field in the grid, falling back to
+// the first field when the selection is not on screen.
+func (m Model) detailFieldPosition(grid [][]detailFieldCell) (int, int) {
+	id := m.selectedDetailFieldID()
+	for row, cells := range grid {
+		for col, cell := range cells {
+			if cell.field == id {
+				return row, col
+			}
+		}
+	}
+	return 0, 0
+}
+
 func (m *Model) moveDetailField(delta int) {
-	count := len(m.detailFields())
-	m.selectedDetailField = (clamp(m.selectedDetailField, 0, count-1) + delta + count) % count
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		return
+	}
+	row, col := m.detailFieldPosition(grid)
+	cells := grid[row]
+	m.selectDetailField(cells[(col+delta+len(cells))%len(cells)].field)
+}
+
+// moveDetailFieldLine moves to the nearest field by column on the header line
+// above or below, and reports false when there is no such line.
+func (m *Model) moveDetailFieldLine(delta int) bool {
+	grid := m.detailFieldGrid()
+	if len(grid) == 0 {
+		return false
+	}
+	row, col := m.detailFieldPosition(grid)
+	target := row + delta
+	if target < 0 || target >= len(grid) {
+		return false
+	}
+	from := grid[row][col]
+	center := from.start + from.end
+	best := grid[target][0]
+	for _, cell := range grid[target][1:] {
+		if abs(cell.start+cell.end-center) < abs(best.start+best.end-center) {
+			best = cell
+		}
+	}
+	m.selectDetailField(best.field)
+	return true
+}
+
+func abs(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
 }
 
 func (m Model) detailFieldFocused(id string) bool {

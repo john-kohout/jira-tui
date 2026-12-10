@@ -64,9 +64,9 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 
 | Key | Action |
 | --- | --- |
-| `tab` / `shift+tab`, `←` / `→`, `h` / `l` | Move between sections, or fields in the field row |
+| `tab` / `shift+tab`, `←` / `→`, `h` / `l` | Move between sections, or fields on the focused header line |
 | `j/k` | Scroll detail content or move inside focused lists |
-| `↑` / `↓` | From a section's top, move to the field row, then the title |
+| `↑` / `↓` | From a section's top, move up through the header field lines, then the title |
 | `enter` | Activate focused section, or edit the focused field |
 | `.` | Open grouped Ticket Actions |
 | `d` / `m` | Jump to Overview or Comments |
@@ -83,8 +83,8 @@ In the filter picker, `j/k` moves, `space` toggles a value, and `esc` closes.
 | `esc` | Return to issue list |
 
 The ticket header's Sprint and Team fields (Team only when `queries.default_team_field_id` is set)
-sit in the field row after Status, Priority, and Assignee; `enter` opens the sprint picker or the team
-option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
+sit on the header's second line below Status, Priority, and Assignee; `↑`/`↓` pick the nearest field
+on the other line, and `enter` opens the sprint picker or the team option picker. The sprint picker lists active sprints, then future sprints, then Backlog to remove
 the ticket from its sprint. It starts on the ticket's current sprint; when that sprint is unknown
 or not listed, no row is selected and `enter` asks you to choose one. `enter` also waits until
 sprints finish loading.

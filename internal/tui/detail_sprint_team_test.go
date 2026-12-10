@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -98,40 +99,55 @@ func pressKeyForTest(t *testing.T, model Model, key tea.Key) Model {
 	return updated.(Model)
 }
 
-// fieldRowOrderForTest presses up to reach the field row, then tab through it,
-// recording which field each press highlights until the row wraps.
-func fieldRowOrderForTest(t *testing.T, model Model) (Model, []string) {
+var detailFieldIDsForTest = []string{"status", "priority", "assignee", "sprint", "team"}
+
+func focusedDetailFieldForTest(model Model) string {
+	for _, id := range detailFieldIDsForTest {
+		if model.detailFieldFocused(id) {
+			return id
+		}
+	}
+	return ""
+}
+
+// fieldRowLinesForTest presses up to reach the field row, tabs through each
+// header line until it wraps, then presses down to the next line.
+func fieldRowLinesForTest(t *testing.T, model Model) (Model, [][]string) {
 	t.Helper()
 	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
 	if !model.fieldsFocus {
 		t.Fatal("up at the top of Overview should focus the field row")
 	}
-	var order []string
-	for range 8 {
-		for _, id := range []string{"status", "priority", "assignee", "sprint", "team"} {
-			if model.detailFieldFocused(id) {
-				order = append(order, id)
+	var lines [][]string
+	for model.fieldsFocus && len(lines) < 4 {
+		line := []string{focusedDetailFieldForTest(model)}
+		for range 8 {
+			model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyTab})
+			if focused := focusedDetailFieldForTest(model); focused != line[0] {
+				line = append(line, focused)
+				continue
 			}
+			break
 		}
-		if len(order) > 1 && order[len(order)-1] == order[0] {
-			return model, order[:len(order)-1]
-		}
-		model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyTab})
+		lines = append(lines, line)
+		model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyDown})
 	}
-	t.Fatalf("field row did not wrap: %v", order)
-	return model, nil
+	return model, lines
 }
 
 func focusDetailFieldForTest(t *testing.T, model Model, id string) Model {
 	t.Helper()
 	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
-	for range 8 {
-		if model.detailFieldFocused(id) {
-			return model
+	for range 3 {
+		for range 6 {
+			if model.detailFieldFocused(id) {
+				return model
+			}
+			model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyTab})
 		}
-		model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyTab})
+		model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyDown})
 	}
-	t.Fatalf("field %q not reachable with tab from the field row", id)
+	t.Fatalf("field %q not reachable with tab and down from the field row", id)
 	return model
 }
 
@@ -143,13 +159,13 @@ func pressEnter(t *testing.T, model Model) (Model, tea.Cmd) {
 
 func TestDetailFieldRowIncludesSprintAndConfiguredTeam(t *testing.T) {
 	withoutTeam := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "")
-	if _, order := fieldRowOrderForTest(t, withoutTeam); strings.Join(order, ",") != "status,priority,assignee,sprint" {
-		t.Fatalf("field row without team field = %v, want sprint after assignee and no team", order)
+	if _, lines := fieldRowLinesForTest(t, withoutTeam); fmt.Sprint(lines) != "[[status priority assignee] [sprint]]" {
+		t.Fatalf("field lines without team field = %v, want sprint alone on the second line", lines)
 	}
 
 	withTeam := detailSprintTeamTestModel(t, jira.IssueDetail{SprintKnown: true}, "customfield_10104")
-	if _, order := fieldRowOrderForTest(t, withTeam); strings.Join(order, ",") != "status,priority,assignee,sprint,team" {
-		t.Fatalf("field row with team field = %v, want team after sprint", order)
+	if _, lines := fieldRowLinesForTest(t, withTeam); fmt.Sprint(lines) != "[[status priority assignee] [sprint team]]" {
+		t.Fatalf("field lines with team field = %v, want team after sprint on the second line", lines)
 	}
 }
 
@@ -385,5 +401,85 @@ func TestSprintMoveReloadsDetailEvenWhenPersistedCopyIsFresh(t *testing.T) {
 	}
 	if done.isIssueDetailFresh("ABC-1") {
 		t.Fatal("cached ABC-1 detail should be stale after a sprint move")
+	}
+}
+
+func headerLayoutTestModel(t *testing.T) Model {
+	t.Helper()
+	// Renders as:
+	//   Status To Do ▾   Priority High ▾   Assignee Alex K. ▾
+	//   Updated ...   Sprint Sprint 24 ▾   Team Platform ▾   Reporter Sam L.
+	// Sprint sits under Assignee; Team starts past it.
+	return detailSprintTeamTestModel(t, jira.IssueDetail{
+		Issue:       jira.Issue{Status: "To Do", Priority: "High", Assignee: "Alex Kim", TeamID: "10500", TeamName: "Platform"},
+		Updated:     time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC),
+		Reporter:    "Sam Lee",
+		Sprint:      jira.IssueSprint{ID: 7, Name: "Sprint 24", State: "active"},
+		SprintKnown: true,
+	}, "customfield_10104")
+}
+
+func TestDetailFieldArrowsFollowRenderedHeaderLines(t *testing.T) {
+	up, down := tea.Key{Code: tea.KeyUp}, tea.Key{Code: tea.KeyDown}
+	left, right := tea.Key{Code: tea.KeyLeft}, tea.Key{Code: tea.KeyRight}
+	model := focusDetailFieldForTest(t, headerLayoutTestModel(t), "assignee")
+	if strip := model.renderDetailControlStrip(model.detailHeaderWidth()); !strings.Contains(strip, "Sprint Sprint 24 ▾   Team Platform ▾") {
+		t.Fatalf("fixture header no longer renders Sprint then Team on line 2:\n%s", strip)
+	}
+
+	if got := focusedDetailFieldForTest(pressKeyForTest(t, model, left)); got != "priority" {
+		t.Fatalf("left from Assignee focused %q, want priority", got)
+	}
+	if got := focusedDetailFieldForTest(pressKeyForTest(t, model, right)); got != "status" {
+		t.Fatalf("right from Assignee focused %q, want status (wrap within line 1)", got)
+	}
+
+	sprint := pressKeyForTest(t, model, down)
+	if !sprint.fieldsFocus || focusedDetailFieldForTest(sprint) != "sprint" {
+		t.Fatalf("down from Assignee: fields=%v focused=%q, want sprint below it", sprint.fieldsFocus, focusedDetailFieldForTest(sprint))
+	}
+	if got := sprint.focusedDetailTargetID(); got != "overview" {
+		t.Fatalf("down from Assignee moved the section to %q", got)
+	}
+	team := pressKeyForTest(t, sprint, right)
+	if got := focusedDetailFieldForTest(team); got != "team" {
+		t.Fatalf("right from Sprint focused %q, want team", got)
+	}
+	if got := focusedDetailFieldForTest(pressKeyForTest(t, team, right)); got != "sprint" {
+		t.Fatalf("right from Team focused %q, want sprint (wrap within line 2)", got)
+	}
+	if got := focusedDetailFieldForTest(pressKeyForTest(t, team, up)); got != "assignee" {
+		t.Fatalf("up from Team focused %q, want assignee above it", got)
+	}
+	if got := focusedDetailFieldForTest(pressKeyForTest(t, sprint, up)); got != "assignee" {
+		t.Fatalf("up from Sprint focused %q, want assignee above it", got)
+	}
+
+	sections := pressKeyForTest(t, sprint, down)
+	if sections.fieldsFocus || sections.summaryFocus || sections.focusedDetailTargetID() != "overview" {
+		t.Fatalf("down from line 2: fields=%v summary=%v section=%q, want the Overview row", sections.fieldsFocus, sections.summaryFocus, sections.focusedDetailTargetID())
+	}
+	title := pressKeyForTest(t, model, up)
+	if !title.summaryFocus || title.fieldsFocus {
+		t.Fatalf("up from line 1: summary=%v fields=%v, want the title", title.summaryFocus, title.fieldsFocus)
+	}
+}
+
+func TestDetailFieldArrowsSkipFieldsCutFromNarrowHeader(t *testing.T) {
+	model := headerLayoutTestModel(t)
+	model.width = 46
+	model = pressKeyForTest(t, model, tea.Key{Code: tea.KeyUp})
+	strip := model.renderDetailControlStrip(model.detailHeaderWidth())
+	if strings.Contains(strip, "Assignee") || strings.Contains(strip, "Sprint") {
+		t.Fatalf("fixture expects a header too narrow for Assignee and Sprint:\n%s", strip)
+	}
+
+	right := pressKeyForTest(t, pressKeyForTest(t, model, tea.Key{Code: tea.KeyRight}), tea.Key{Code: tea.KeyRight})
+	if got := focusedDetailFieldForTest(right); got != "status" {
+		t.Fatalf("right twice on a line showing Status and Priority focused %q, want status", got)
+	}
+	down := pressKeyForTest(t, model, tea.Key{Code: tea.KeyDown})
+	if down.fieldsFocus {
+		t.Fatalf("down should leave for sections when line 2 shows no editable field, focused=%q", focusedDetailFieldForTest(down))
 	}
 }
