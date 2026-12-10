@@ -484,8 +484,9 @@ func fieldsRowBindings() []keyBinding {
 	return []keyBinding{
 		{Keys: []string{"tab", "shift+tab", "left", "right", "h", "l"}, FooterKey: "tab", Label: "field", Description: "Move between fields; also left/right, h/l.", Group: "Fields", Footer: true},
 		{Keys: []string{"enter"}, Label: "edit", Description: "Edit the focused field.", Group: "Fields", Footer: true},
-		{Keys: []string{"up", "k"}, FooterKey: "↑", Label: "title", Description: "Move up to the title.", Group: "Navigation", Footer: true},
-		{Keys: []string{"down", "j", "esc"}, FooterKey: "↓", Label: "sections", Description: "Move back down to the sections.", Group: "Navigation", Footer: true},
+		{Keys: []string{"up", "k"}, FooterKey: "↑", Label: "up", Description: "Move to the header line above, then the title.", Group: "Navigation", Footer: true},
+		{Keys: []string{"down", "j"}, FooterKey: "↓", Label: "down", Description: "Move to the header line below, then the sections.", Group: "Navigation", Footer: true},
+		{Keys: []string{"esc"}, Label: "sections", Description: "Return to the sections.", Group: "Navigation", Footer: true},
 	}
 }
 

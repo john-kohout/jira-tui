@@ -369,7 +369,7 @@ func TestDetailUpDownMovesBetweenTitleFieldsAndSections(t *testing.T) {
 	if !next.fieldsFocus || next.summaryFocus {
 		t.Fatalf("up at section top should focus the field row: fields=%v summary=%v", next.fieldsFocus, next.summaryFocus)
 	}
-	if footer := next.renderModelFooterHelp(next.browserLayout(next.width)); !strings.Contains(footer, "tab field") || !strings.Contains(footer, "enter edit") || !strings.Contains(footer, "↓ sections") {
+	if footer := next.renderModelFooterHelp(next.browserLayout(next.width)); !strings.Contains(footer, "tab field") || !strings.Contains(footer, "enter edit") || !strings.Contains(footer, "↑ up") || !strings.Contains(footer, "↓ down") || !strings.Contains(footer, "esc sections") {
 		t.Fatalf("field row footer = %q", footer)
 	}
 	if next = press(press(next, up), tea.Key{Code: tea.KeyLeft}); !next.detailFieldFocused("status") {
