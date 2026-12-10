@@ -1186,6 +1186,54 @@ func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *
 	}
 }
 
+func TestSearchResultAfterLeavingCappedBacklogReportsNewTickets(t *testing.T) {
+	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.Local)
+	stream := events.NewStream(events.WithNow(func() time.Time { return now }))
+	defer func() { _ = stream.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	received, err := stream.Subscribe(ctx)
+	if err != nil {
+		t.Fatalf("Subscribe() error = %v", err)
+	}
+	model := NewModel(
+		&fakeIssueSearcher{},
+		"project = ABC",
+		WithEventStream(stream),
+		WithNow(func() time.Time { return now }),
+	)
+	defer model.workers.Stop()
+	model.loading = false
+	model.activeRequestID = 7
+	// The list was loaded in Backlog and stopped at the Backlog cap; the user
+	// then moved to Table without a reload.
+	model.issues = []jira.Issue{
+		{Key: "ABC-1", Summary: "Existing issue", Status: "To Do"},
+	}
+	model.issuesCappedAt = backlogMaxIssues
+	model.issueLayout = issueLayoutTable
+
+	updated, _ := model.Update(workerResultMsg{
+		result: worker.Result{
+			ID:   7,
+			Kind: worker.KindSearchIssues,
+			SearchIssues: &worker.SearchIssuesResult{
+				Issues: []jira.Issue{
+					{Key: "ABC-900", Summary: "Brand new issue", Status: "To Do"},
+					{Key: "ABC-1", Summary: "Existing issue", Status: "To Do"},
+				},
+				SyncedAt: now,
+			},
+		},
+	})
+	_ = updated.(Model)
+
+	got := collectEventsForTest(t, received, 1)
+	if got[0].Type != events.TypeJiraTicketNew || got[0].DedupeKey != "ABC-900" {
+		t.Fatalf("first event = %s %s, want new ABC-900", got[0].Type, got[0].DedupeKey)
+	}
+}
+
 func TestAppEventMsgForwardsToEventConsumer(t *testing.T) {
 	var got []events.Event
 	consumer := func(event events.Event) {
