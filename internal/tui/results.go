@@ -798,27 +798,32 @@ func (m Model) handleExpandIssuesResult(result worker.Result) Model {
 }
 
 func (m Model) handleSearchResult(result worker.Result) (Model, tea.Cmd) {
-	if result.ID != m.activeRequestID {
+	viewKey, ok := m.issueSearches[result.ID]
+	if !ok {
 		return m, nil
 	}
-	m.loading = false
-	m.refreshing = false
+	delete(m.issueSearches, result.ID)
+	active := viewKey == m.activeIssueViewCacheKey(m.jql)
 	if result.Err != nil {
-		m.err = result.Err
-		m.markActiveIssueViewCacheError(m.jql, result.Err)
-		if len(m.issues) > 0 {
-			m.viewStale = true
+		m.markIssueViewCacheError(viewKey, result.Err)
+		if active {
+			m.showIssueSearchError(result.Err)
 		}
 		return m, nil
 	}
 	if result.SearchIssues == nil {
-		m.err = worker.ErrInvalidRequest
-		if len(m.issues) > 0 {
-			m.viewStale = true
+		if active {
+			m.showIssueSearchError(worker.ErrInvalidRequest)
 		}
 		return m, nil
 	}
 
+	m.cacheIssueView(viewKey, result.SearchIssues.Issues, result.SearchIssues.SyncedAt, result.SearchIssues.CappedAt)
+	if !active {
+		return m, nil
+	}
+	m.loading = false
+	m.refreshing = false
 	m.err = nil
 	m.publishTicketEvents(result.SearchIssues.Issues, result.SearchIssues.SyncedAt)
 	m.replaceIssues(result.SearchIssues.Issues)
@@ -826,11 +831,19 @@ func (m Model) handleSearchResult(result worker.Result) (Model, tea.Cmd) {
 	m.hydrateVisibleExpandedChildren()
 	m.lastSynced = result.SearchIssues.SyncedAt
 	m.viewStale = false
-	m.cacheActiveIssueView(m.jql, result.SearchIssues.Issues, result.SearchIssues.SyncedAt)
 	if m.mode == modeDetail {
 		return m.startDetailRequestForSelected()
 	}
 	return m.startSelectedIssuePrefetch()
+}
+
+func (m *Model) showIssueSearchError(err error) {
+	m.loading = false
+	m.refreshing = false
+	m.err = err
+	if len(m.issues) > 0 {
+		m.viewStale = true
+	}
 }
 
 func (m Model) handleDetailResult(result worker.Result) Model {

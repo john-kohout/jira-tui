@@ -13,6 +13,13 @@ import (
 	"github.com/jcharette/jira-tui/internal/worker"
 )
 
+func (m Model) refreshIfActiveViewKeyChanged(previousKey string) (Model, tea.Cmd) {
+	if m.activeIssueViewCacheKey(m.jql) == previousKey {
+		return m, nil
+	}
+	return m.startCachedRefresh(worker.PriorityForeground)
+}
+
 func (m *Model) startQueryModal() {
 	m.queryOpen = true
 	m.queryMode = queryModeJQL
@@ -70,7 +77,8 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.querySaveViewIncludeChildren = !m.querySaveViewIncludeChildren
 			return m, nil
 		case "enter", submitKey:
-			return m.saveQueryViewPrompt(), nil
+			activeKey := m.activeIssueViewCacheKey(m.jql)
+			return m.saveQueryViewPrompt().refreshIfActiveViewKeyChanged(activeKey)
 		}
 		editor, cmd := m.configuredQuerySaveViewEditor(max(24, m.browserLayout(m.width).contentWidth-12)).Update(msg)
 		m.querySaveViewEditor = editor
@@ -116,6 +124,7 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m.applyQueryJQLWithHistory(m.queryJQLValue(), cache.QueryHistorySourceDirect, "")
 	}
 	if m.queryMode == queryModeViews {
+		activeKey := m.activeIssueViewCacheKey(m.jql)
 		switch msg.String() {
 		case "j", "down":
 			if len(m.views) > 0 {
@@ -136,7 +145,7 @@ func (m Model) updateQueryModal(msg tea.KeyMsg) (Model, tea.Cmd) {
 		case "K":
 			m.moveSelectedSavedView(-1)
 		}
-		return m, nil
+		return m.refreshIfActiveViewKeyChanged(activeKey)
 	}
 	if m.queryMode == queryModeTemplates {
 		switch msg.String() {
@@ -236,11 +245,10 @@ func (m Model) applyQueryJQLWithHistory(jql string, source cache.QueryHistorySou
 			return m, nil
 		}
 	}
-	m.nextRequestID++
-	m.activeRequestID = m.nextRequestID
+	requestID := m.beginIssueSearch()
 	m.loading = true
 	m.refreshing = false
-	return m, m.submitIssueSearch(m.activeRequestID, worker.PriorityForeground)
+	return m, m.submitIssueSearch(requestID, worker.PriorityForeground)
 }
 
 func (m Model) queryJQLValue() string {

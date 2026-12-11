@@ -623,7 +623,7 @@ func TestDiagnosticsOverlayShowsCacheRefreshFailureSummary(t *testing.T) {
 	model.cacheIssueDetail("ABC-1", jira.IssueDetail{Issue: jira.Issue{Key: "ABC-1"}, Description: "Stale detail"}, now.Add(-2*issueDetailCacheTTL))
 	model.cacheIssueComments("ABC-1", []jira.Comment{{ID: "10001", Body: "Stale comment"}}, now.Add(-2*issueCommentsCacheTTL))
 
-	model.activeRequestID = 11
+	trackActiveViewSearch(&model, 11)
 	updated, _ := model.Update(workerResultMsg{result: worker.Result{
 		ID:   11,
 		Kind: worker.KindSearchIssues,

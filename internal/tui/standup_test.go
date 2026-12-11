@@ -359,8 +359,8 @@ func TestStandupOnStartOpensStandupBeforeFirstLoad(t *testing.T) {
 	model := NewModel(standupFixtureClient(), "project = PROJ", WithStandupOnStart())
 	defer model.workers.Stop()
 
-	if !model.standupOpen || !model.standupLoading || model.activeStandupReqID == model.activeRequestID {
-		t.Fatalf("standup on start: open=%v loading=%v standupReq=%d searchReq=%d", model.standupOpen, model.standupLoading, model.activeStandupReqID, model.activeRequestID)
+	if !model.standupOpen || !model.standupLoading || model.activeStandupReqID == initialRequestID {
+		t.Fatalf("standup on start: open=%v loading=%v standupReq=%d searchReq=%d", model.standupOpen, model.standupLoading, model.activeStandupReqID, initialRequestID)
 	}
 	view := model.render()
 	if !strings.Contains(view, "Loading standup") || !strings.Contains(view, "No board configured") {
@@ -387,7 +387,7 @@ func TestStandupDetailSurvivesIssueListRefresh(t *testing.T) {
 	}
 
 	// A background refresh of the issue list, which never held PROJ-3.
-	next.activeRequestID = 99
+	trackActiveViewSearch(&next, 99)
 	updated, _ := next.Update(workerResultMsg{result: worker.Result{
 		ID:   99,
 		Kind: worker.KindSearchIssues,
@@ -450,7 +450,7 @@ func TestStandupVisitEndsWhenTicketIsCreatedFromDetail(t *testing.T) {
 		t.Fatalf("issue list after create = %v, want the new ticket without the standup visit's PROJ-3", got)
 	}
 
-	next.activeRequestID = 99
+	trackActiveViewSearch(&next, 99)
 	updated, _ = next.Update(workerResultMsg{result: worker.Result{
 		ID:   99,
 		Kind: worker.KindSearchIssues,

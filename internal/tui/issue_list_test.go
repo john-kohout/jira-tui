@@ -24,6 +24,10 @@ import (
 	"github.com/jcharette/jira-tui/internal/worker"
 )
 
+func trackActiveViewSearch(m *Model, requestID int) {
+	m.issueSearches[requestID] = m.activeIssueViewCacheKey(m.jql)
+}
+
 func collectEventsForTest(t *testing.T, received <-chan events.Event, count int) []events.Event {
 	t.Helper()
 	got := make([]events.Event, 0, count)
@@ -713,16 +717,15 @@ func TestLanesLayoutEnterStillOpensSelectedIssue(t *testing.T) {
 	}
 }
 
-func TestLoadedIssuesIgnoreStaleRequest(t *testing.T) {
+func TestLoadedIssuesIgnoreUnknownRequest(t *testing.T) {
 	model := NewModel(&fakeIssueSearcher{}, "project = ABC", WithDisplay(config.Display{SymbolMode: "symbols"}))
 	defer model.workers.Stop()
 	model.loading = false
-	model.activeRequestID = 2
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Keep me"}}
 
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
-			ID:   1,
+			ID:   99,
 			Kind: worker.KindSearchIssues,
 			SearchIssues: &worker.SearchIssuesResult{
 				Issues:   []jira.Issue{{Key: "ABC-2", Summary: "Stale"}},
@@ -733,7 +736,7 @@ func TestLoadedIssuesIgnoreStaleRequest(t *testing.T) {
 	next := updated.(Model)
 
 	if len(next.issues) != 1 || next.issues[0].Key != "ABC-1" {
-		t.Fatalf("stale response replaced issues: %#v", next.issues)
+		t.Fatalf("unknown response replaced issues: %#v", next.issues)
 	}
 }
 
@@ -742,13 +745,13 @@ func TestLoadedIssuesPreserveSelectedIssue(t *testing.T) {
 	defer model.workers.Stop()
 	model.loading = false
 	model.refreshing = true
-	model.activeRequestID = 2
 	model.selected = 1
 	model.issues = []jira.Issue{
 		{Key: "ABC-1"},
 		{Key: "ABC-2"},
 	}
 
+	trackActiveViewSearch(&model, 2)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   2,
@@ -781,9 +784,9 @@ func TestSearchResultDoesNotPrefetchSelectedIssueComments(t *testing.T) {
 	defer model.workers.Stop()
 	model.now = func() time.Time { return now }
 	model.loading = true
-	model.activeRequestID = 7
 	model.cacheIssueDetail("ABC-1", jira.IssueDetail{Issue: jira.Issue{Key: "ABC-1"}, Description: "Cached detail"}, now)
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -810,12 +813,12 @@ func TestSearchResultSkipsMissingDetailPrefetchForLargeView(t *testing.T) {
 	defer model.workers.Stop()
 	model.now = func() time.Time { return now }
 	model.loading = true
-	model.activeRequestID = 7
 	issues := make([]jira.Issue, 0, maxIssues)
 	for index := 0; index < maxIssues; index++ {
 		issues = append(issues, jira.Issue{Key: fmt.Sprintf("ABC-%d", index+1)})
 	}
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -845,8 +848,8 @@ func TestSearchResultPrefetchesMissingSelectedDetailForSmallView(t *testing.T) {
 	defer model.workers.Stop()
 	model.now = func() time.Time { return now }
 	model.loading = true
-	model.activeRequestID = 7
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -1041,8 +1044,8 @@ func TestSearchResultPersistsActiveView(t *testing.T) {
 	)
 	defer model.workers.Stop()
 	model.now = func() time.Time { return now }
-	model.activeRequestID = 7
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -1087,11 +1090,11 @@ func TestSearchResultPublishesTicketEventsForNewAndUpdatedIssues(t *testing.T) {
 	)
 	defer model.workers.Stop()
 	model.loading = false
-	model.activeRequestID = 7
 	model.issues = []jira.Issue{
 		{Key: "ABC-1", Summary: "Old summary", Status: "To Do"},
 	}
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -1154,7 +1157,6 @@ func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *
 	)
 	defer model.workers.Stop()
 	model.loading = false
-	model.activeRequestID = 7
 	// The previous list came from a Table/Lanes search that stopped at the
 	// 50-issue cap; the user has since switched into Backlog (larger limit).
 	model.issues = []jira.Issue{
@@ -1163,6 +1165,7 @@ func TestSearchResultAfterSearchLimitRaiseDoesNotReportIssuesPastOldCapAsNew(t *
 	model.issuesCappedAt = maxIssues
 	model.issueLayout = issueLayoutBacklog
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -1204,7 +1207,6 @@ func TestSearchResultAfterLeavingCappedBacklogReportsNewTickets(t *testing.T) {
 	)
 	defer model.workers.Stop()
 	model.loading = false
-	model.activeRequestID = 7
 	// The list was loaded in Backlog and stopped at the Backlog cap; the user
 	// then moved to Table without a reload.
 	model.issues = []jira.Issue{
@@ -1213,6 +1215,7 @@ func TestSearchResultAfterLeavingCappedBacklogReportsNewTickets(t *testing.T) {
 	model.issuesCappedAt = backlogMaxIssues
 	model.issueLayout = issueLayoutTable
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -1286,8 +1289,8 @@ func TestColdSearchResultDoesNotPublishTicketEvents(t *testing.T) {
 		WithNow(func() time.Time { return now }),
 	)
 	defer model.workers.Stop()
-	model.activeRequestID = 7
 
+	trackActiveViewSearch(&model, 7)
 	updated, _ := model.Update(workerResultMsg{
 		result: worker.Result{
 			ID:   7,
@@ -1325,8 +1328,8 @@ func TestManualRefreshBypassesFreshCachedIssueView(t *testing.T) {
 	if !next.refreshing {
 		t.Fatal("manual refresh should mark the view as refreshing")
 	}
-	if next.activeRequestID != initialRequestID+1 {
-		t.Fatalf("activeRequestID = %d", next.activeRequestID)
+	if next.nextRequestID != initialRequestID+1 {
+		t.Fatalf("nextRequestID = %d", next.nextRequestID)
 	}
 }
 
@@ -1371,10 +1374,10 @@ func TestRefreshFailurePreservesStaleCachedIssueView(t *testing.T) {
 	model.loading = false
 	model.refreshing = true
 	model.viewStale = true
-	model.activeRequestID = 2
 	model.issues = []jira.Issue{{Key: "ABC-1", Summary: "Cached"}}
 	model.cacheActiveIssueView("project = ABC", model.issues, now.Add(-2*activeViewCacheTTL))
 
+	trackActiveViewSearch(&model, 2)
 	updated, _ := model.Update(workerResultMsg{result: worker.Result{
 		ID:   2,
 		Kind: worker.KindSearchIssues,
@@ -3443,8 +3446,8 @@ func TestRefreshTickStartsBackgroundRefresh(t *testing.T) {
 	if !next.refreshing {
 		t.Fatal("refreshing should be true")
 	}
-	if next.activeRequestID != initialRequestID+1 {
-		t.Fatalf("activeRequestID = %d", next.activeRequestID)
+	if next.nextRequestID != initialRequestID+1 {
+		t.Fatalf("nextRequestID = %d", next.nextRequestID)
 	}
 }
 
