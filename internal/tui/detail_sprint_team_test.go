@@ -237,8 +237,11 @@ func TestSprintPickerMovesTicketToBacklog(t *testing.T) {
 	if done.sprintFocus || done.detailNotice != "ABC-1 moved to the backlog." {
 		t.Fatalf("after backlog move focus=%v notice=%q", done.sprintFocus, done.detailNotice)
 	}
-	if _, cached := done.details["ABC-1"]; cached {
-		t.Fatal("the stale detail should be dropped so the header reloads the new sprint")
+	if detail := done.details["ABC-1"]; !detail.SprintKnown || detail.Sprint.ID != 0 {
+		t.Fatalf("sprint after backlog move = %+v known=%v, want the backlog", detail.Sprint, detail.SprintKnown)
+	}
+	if strip := done.renderDetailControlStrip(200); !strings.Contains(strip, "Sprint None ▾") {
+		t.Fatalf("control strip %q should show the ticket left its sprint", strip)
 	}
 }
 
@@ -369,7 +372,7 @@ func TestFocusedTeamFieldOpensTeamEditorAndPatchesHeader(t *testing.T) {
 	}
 }
 
-func TestSprintMoveReloadsDetailEvenWhenPersistedCopyIsFresh(t *testing.T) {
+func TestSprintMoveShowsNewSprintWithoutReload(t *testing.T) {
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.sqlite"))
 	if err != nil {
 		t.Fatalf("open cache: %v", err)
@@ -399,16 +402,20 @@ func TestSprintMoveReloadsDetailEvenWhenPersistedCopyIsFresh(t *testing.T) {
 	if cmd == nil || !next.sprintSubmitting || next.sprintSubmit.ID != 301 {
 		t.Fatalf("sprint submit state submitting=%v sprint=%d cmd=%v", next.sprintSubmitting, next.sprintSubmit.ID, cmd != nil)
 	}
-	done, reload := next.handleMoveIssuesToSprintResult(worker.Result{
+	done, _ := next.handleMoveIssuesToSprintResult(worker.Result{
 		ID:                 next.activeSprintReqID,
 		Kind:               worker.KindMoveIssuesToSprint,
-		MoveIssuesToSprint: &worker.MoveIssuesToSprintResult{Sprint: jira.Sprint{ID: 301, Name: "Platform Sprint 25"}, IssueKeys: []string{"ABC-1"}},
+		MoveIssuesToSprint: &worker.MoveIssuesToSprintResult{Sprint: jira.Sprint{ID: 301, Name: "Platform Sprint 25", State: "future"}, IssueKeys: []string{"ABC-1"}},
 	})
-	if reload == nil || !done.detailLoading || done.detailRequestKey != "ABC-1" {
-		t.Fatalf("sprint move should reload ABC-1 detail: loading=%v key=%q cmd=%v", done.detailLoading, done.detailRequestKey, reload != nil)
+	if strip := done.renderDetailControlStrip(200); !strings.Contains(strip, "Sprint Platform Sprint 25 ▾") {
+		t.Fatalf("control strip %q should show the new sprint right after the move", strip)
 	}
-	if done.isIssueDetailFresh("ABC-1") {
-		t.Fatal("cached ABC-1 detail should be stale after a sprint move")
+
+	reopened := NewModel(&fakeIssueSearcher{}, "project = ABC", WithActiveViewStore(store, "test"))
+	t.Cleanup(reopened.workers.Stop)
+	reopened.hydrateIssueDetail("ABC-1")
+	if got := reopened.details["ABC-1"].Sprint; got.ID != 301 || got.Name != "Platform Sprint 25" {
+		t.Fatalf("persisted sprint = %+v, want Platform Sprint 25", got)
 	}
 }
 

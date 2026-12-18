@@ -632,6 +632,21 @@ func (m *Model) updateIssueTeam(key string, teamID string, teamName string) {
 	})
 }
 
+func (m *Model) updateIssueSprint(key string, sprint jira.IssueSprint) {
+	if key == "" {
+		return
+	}
+	if detail, ok := m.details[key]; ok {
+		detail.Sprint = sprint
+		detail.SprintKnown = true
+		m.details[key] = detail
+	}
+	m.patchRetainedIssueDetail(key, func(detail *jira.IssueDetail) {
+		detail.Sprint = sprint
+		detail.SprintKnown = true
+	})
+}
+
 func (m *Model) updateIssueDescription(key string, description string) {
 	if key == "" {
 		return
