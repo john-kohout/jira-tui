@@ -295,32 +295,15 @@ func (m Model) handleMoveIssuesToSprintResult(result worker.Result) (Model, tea.
 	m.sprintSubmit = jira.Sprint{}
 	m.sprintSubmitBacklog = false
 	if result.MoveIssuesToSprint.Backlog {
+		m.updateIssueSprint(issueKey, jira.IssueSprint{})
 		m.detailNotice = issueKey + " moved to the backlog."
 	} else {
-		sprintName := displayValue(result.MoveIssuesToSprint.Sprint.Name, fmt.Sprintf("Sprint %d", result.MoveIssuesToSprint.Sprint.ID))
+		sprint := result.MoveIssuesToSprint.Sprint
+		sprintName := displayValue(sprint.Name, fmt.Sprintf("Sprint %d", sprint.ID))
+		m.updateIssueSprint(issueKey, jira.IssueSprint{ID: sprint.ID, Name: sprintName, State: strings.ToLower(strings.TrimSpace(sprint.State))})
 		m.detailNotice = issueKey + " added to " + sprintName + "."
 	}
-	if issueKey != "" {
-		m.expireIssueDetail(issueKey)
-	}
-	return m.startDetailRequestForSelected()
-}
-
-// Deleting only the in-memory copy is not enough: the persisted view cache
-// would hydrate the stale detail back as fresh.
-func (m *Model) expireIssueDetail(key string) {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return
-	}
-	m.hydrateIssueDetail(key)
-	record, ok := m.cachedIssueDetail(key)
-	if !ok {
-		delete(m.details, key)
-		return
-	}
-	record.FreshTill = time.Time{}
-	m.detailCache.Set(key, record, ttlcache.DefaultTTL)
+	return m, nil
 }
 
 func (m Model) boardIDsForPlanningSprints(boards []jira.Board) []int {
